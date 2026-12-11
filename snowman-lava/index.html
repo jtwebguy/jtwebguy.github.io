@@ -20,6 +20,21 @@
   .row{display:flex;gap:8px}
   .mbtn{pointer-events:auto;cursor:pointer;color:var(--ink);font-size:22px;min-width:54px;font-family:inherit}
   .mbtn.off{opacity:.45;text-decoration:line-through}
+  .lb{list-style:none;margin:10px auto 14px;padding:0;max-width:300px;text-align:left;font-size:14px}
+  .lb li{display:flex;gap:8px;padding:4px 8px;border-radius:8px}
+  .lb li:nth-child(odd){background:rgba(255,255,255,.05)}
+  .lb li.me{background:rgba(255,209,102,.22)}
+  .lb .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lb .r{width:22px;opacity:.6}
+  .lbt{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.65;margin-top:6px}
+  .namerow{display:flex;gap:8px;justify-content:center;margin:6px 0 4px}
+  #nameIn{font:600 16px Fredoka,sans-serif;padding:10px 12px;border-radius:12px;border:2px solid rgba(255,160,90,.5);background:#fff7ec;color:#3a1406;width:180px;outline:none}
+  #nameIn:focus{border-color:#ffd166}
+  .go.sm{font-size:16px;padding:10px 18px}
+  .go.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px solid rgba(255,255,255,.25)}
+  #saveMsg{min-height:18px;font-size:13px;opacity:.85;margin:4px 0}
+  #toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);font:700 clamp(26px,7vw,40px) Fredoka;color:#c77dff;text-shadow:0 3px 0 #2a0a3a,0 0 18px rgba(199,125,255,.7);opacity:0;pointer-events:none;transition:opacity .2s,transform .25s;white-space:nowrap}
+  #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
   #panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:none}
   .card{pointer-events:auto;background:linear-gradient(180deg,rgba(40,12,4,.88),rgba(20,5,2,.92));border:2px solid rgba(255,140,60,.5);border-radius:22px;padding:22px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 0 60px rgba(255,90,20,.35)}
   h1{margin:0 0 4px;font-size:clamp(30px,8vw,44px);line-height:1;background:linear-gradient(180deg,#fff,#cfeaff 45%,#ffb36b 55%,#ff5a1f);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -64,15 +79,22 @@
       <div><kbd>P</kbd></div><div>Pause</div>
       <div><kbd>M</kbd></div><div>Music on / off</div>
     </div>
-    <p class="sub" style="font-size:13px">Blocks <b style="color:#ff8a3d">flash orange</b> before they crumble. 🎁 = 10 points. 🎄 trees block hops — leap over them.</p>
+    <p class="sub" style="font-size:13px">Blocks <b style="color:#ff8a3d">flash orange</b> before they crumble. 🎁 = 10 points. 🎄 trees block hops — leap over them. 😈 Gift Gremlins steal a gift if you land on them!</p>
+    <div class="lbt" id="lbTitleStart">Top hoppers</div>
+    <ol class="lb" id="lbStart"><li>Loading…</li></ol>
     <button class="go" id="startBtn">Play</button>
   </div>
   <div class="card hidden" id="overCard">
     <h1>Melted!</h1>
     <div class="big" id="finalScore">0</div>
     <p class="sub" id="finalLine"></p>
+    <div id="saveBox">
+      <div class="namerow"><input id="nameIn" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><button class="go sm" id="saveBtn">Save score</button></div>
+    </div>
+    <div id="saveMsg"></div>
+    <div class="lbt">Leaderboard</div>
+    <ol class="lb" id="lbOver"></ol>
     <button class="go" id="againBtn">Play again</button>
-    <p class="sub desk" style="font-size:13px;margin-top:12px">or press <kbd>Space</kbd></p>
   </div>
   <div class="card hidden" id="pauseCard"><h1>Paused</h1><p class="sub">Press <kbd>P</kbd> to keep hopping</p></div>
 </div>
@@ -85,6 +107,7 @@
   </div>
   <button class="jump" data-k=" ">LEAP</button>
 </div>
+<div id="toast"></div>
 <div id="tip" class="desk hidden">W/A/S/D hop · Space leap · M music</div>
 
 <script type="module">
@@ -96,6 +119,10 @@ const HALF = (GRID - 1) / 2;
 const LAVA_Y = -5.5;
 const HOP_T = 0.32, LEAP_T = 0.5;
 const DIRS = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }; // screen: W up-right, D down-right, S down-left, A up-left
+
+// Google Sheets leaderboard: paste the Apps Script web-app URL (…/exec) here.
+// Leave empty to keep scores on this device only. See leaderboard-apps-script.gs.
+const SCORES_URL = '';
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('snowlava.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -259,7 +286,7 @@ function makeTree() {
 const trees = [];
 // a tree may only go where every other spot on the grid stays reachable from the player
 function treeAllowed(b) {
-  if (b.tree || b.gift || b.state !== 'solid') return false;
+  if (b.tree || b.gift || b.state !== 'solid' || (gremlin && gremlin.block === b)) return false;
   if (player && ((b.i === player.i && b.j === player.j) || (b.i === player.ti && b.j === player.tj))) return false;
   if (player && Math.abs(b.i - player.i) + Math.abs(b.j - player.j) < 2) return false;
   const blocked = new Set(trees.map(t => t.j * GRID + t.i)); blocked.add(b.j * GRID + b.i);
@@ -295,6 +322,86 @@ function updateTrees(dt, t) {
     if (b.treeGoing) { const ns = s - dt * 2.2; if (ns <= 0.02) { removeTree(b); for (let k = 0; k < 10; k++) puffs.emit(b.g.position.x + R(-.5, .5), b.y + R(0.2, 1.4), b.g.position.z + R(-.5, .5), R(-1, 1), R(0.5, 2), R(-1, 1), 0.6, 0xeaffea, -3); } else tr.scale.setScalar(ns); }
     else if (s < 1) tr.scale.setScalar(Math.min(1, s + dt * (s < 0.8 ? 3 : 1.2)) * (s > 0.95 ? 1 : 1.0));
   }
+}
+
+// ---------------- gift gremlin (original character) ----------------
+function makeGremlin() {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0x5a2d82, roughness: 0.7 });
+  const belly = new THREE.MeshStandardMaterial({ color: 0x8e5cc4, roughness: 0.7 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 18, 14), skin); body.scale.y = 1.1; body.position.y = 0.36; body.castShadow = true;
+  const bel = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), belly); bel.position.set(0, 0.34, 0.16); bel.scale.z = 0.6;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), skin); head.position.y = 0.84; head.castShadow = true;
+  g.add(body, bel, head);
+  for (const sd of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 8), skin); ear.position.set(sd * 0.3, 0.98, 0); ear.rotation.z = sd * -1.15; g.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfff04d, emissive: 0xffd000, emissiveIntensity: 0.9 })); eye.position.set(sd * 0.1, 0.9, 0.23); g.add(eye);
+    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0x000000 })); pup.position.set(sd * 0.1, 0.9, 0.3); g.add(pup);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0x220a33 })); brow.position.set(sd * 0.1, 0.99, 0.25); brow.rotation.z = sd * 0.45; g.add(brow);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), skin); foot.scale.set(1, 0.5, 1.5); foot.position.set(sd * 0.16, 0.04, 0.06); g.add(foot);
+  }
+  const grin = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 14, Math.PI), new THREE.MeshBasicMaterial({ color: 0xffffff })); grin.position.set(0, 0.8, 0.25); grin.rotation.z = Math.PI; g.add(grin);
+  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), new THREE.MeshStandardMaterial({ color: 0x8a6a3c, roughness: 1 })); sack.position.set(0.12, 0.62, -0.32); sack.scale.y = 1.2; sack.castShadow = true; g.add(sack);
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 6, 10), new THREE.MeshStandardMaterial({ color: 0xd62828 })); tie.position.set(0.12, 0.92, -0.32); tie.rotation.x = Math.PI / 2; g.add(tie);
+  g.scale.setScalar(1.45); const wrap = new THREE.Group(); wrap.add(g);
+  return wrap;
+}
+let gremlin = null, gremlinT = 10;
+function spawnGremlin() {
+  if (gremlin) return;
+  const pool = blocks.filter(b => b.state === 'solid' && !b.tree && !b.gift && Math.abs(b.i - player.i) + Math.abs(b.j - player.j) >= 2);
+  if (!pool.length) return;
+  const b = pool[Math.random() * pool.length | 0];
+  const m = makeGremlin(); m.scale.setScalar(0.01); b.g.add(m);
+  gremlin = { block: b, mesh: m, life: R(8, 13), t: 0, leaving: false };
+  tone(900, 0.18, 'sine', 0.04, 0.5);
+}
+function removeGremlin() { if (!gremlin) return; gremlin.block.g.remove(gremlin.mesh); gremlin = null; }
+function updateGremlin(dt, t) {
+  if (!gremlin) return;
+  const gm = gremlin, m = gm.mesh;
+  gm.t += dt; if (mode === 'play') gm.life -= dt;
+  if (gm.block.state === 'fall' || gm.block.state === 'gone') { removeGremlin(); return; }
+  // face the snowman, hop in place
+  const wp = new THREE.Vector3(); m.getWorldPosition(wp);
+  m.rotation.y = Math.atan2(snowman.position.x - wp.x, snowman.position.z - wp.z) - gm.block.g.rotation.y;
+  m.position.y = Math.abs(Math.sin(t * 5)) * 0.12;
+  if (gm.life <= 0) gm.leaving = true;
+  const s = m.scale.x;
+  if (gm.leaving) { const ns = s - dt * 3; if (ns <= 0.02) { for (let k = 0; k < 12; k++) puffs.emit(wp.x + R(-.3, .3), wp.y + R(0.2, 1), wp.z + R(-.3, .3), R(-1.5, 1.5), R(1, 3), R(-1.5, 1.5), 0.6, 0x9d6bd6, -3); removeGremlin(); } else m.scale.setScalar(ns); }
+  else if (s < 1) m.scale.setScalar(Math.min(1, s + dt * 4));
+}
+function cackle() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = ac.currentTime;
+    const out = ac.createGain(); out.gain.value = 0.9; out.connect(ac.destination);
+    const syl = (t, f0, f1, d, vowel) => {
+      const o = ac.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 28; lg.gain.value = f0 * 0.04; lfo.connect(lg).connect(o.frequency);
+      const f1f = ac.createBiquadFilter(); f1f.type = 'bandpass'; f1f.frequency.value = vowel; f1f.Q.value = 5;
+      const f2f = ac.createBiquadFilter(); f2f.type = 'bandpass'; f2f.frequency.value = vowel * 2.6; f2f.Q.value = 7;
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(f1f).connect(g); o.connect(f2f).connect(g); g.connect(out);
+      o.start(t); lfo.start(t); o.stop(t + d + 0.02); lfo.stop(t + d + 0.02);
+    };
+    // "nyeh-heh-heh-heh-heh… heeee!"
+    syl(t0, 300, 240, 0.16, 600);
+    for (let k = 0; k < 6; k++) syl(t0 + 0.22 + k * 0.105, 470 - k * 22 + Math.random() * 20, 380 - k * 20, 0.085, 750 + (k % 2) * 120);
+    syl(t0 + 0.9, 520, 760, 0.45, 2300);
+  } catch {}
+}
+let toastTimer;
+function toast(txt) { const el = document.getElementById('toast'); el.textContent = txt; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1300); }
+function stealGift() {
+  const gm = gremlin; if (!gm) return;
+  const wp = new THREE.Vector3(); gm.mesh.getWorldPosition(wp);
+  const lost = gifts > 0;
+  if (lost) { gifts--; document.getElementById('gifts').textContent = gifts; }
+  cackle(); toast(lost ? '−1 🎁  Gremlin got one!' : 'Gremlin: no gifts? Heh!');
+  for (let k = 0; k < 30; k++) embers.emit(wp.x, wp.y + 0.8, wp.z, R(-3, 3), R(2, 6), R(-3, 3), R(0.5, 1), k % 2 ? 0xc77dff : 0x7bff8a, -9);
+  gm.leaving = true; gm.life = 0;
 }
 
 // ---------------- snowman ----------------
@@ -435,6 +542,7 @@ function reset() {
   player = { i: HALF, j: HALF, state: 'idle', t: 0, dur: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), h: 0, face: [0, 1], vy: 0, squash: 0, melt: 0, block: blockAt(HALF, HALF), ti: 0, tj: 0 };
   snowman.position.set(0, 0, 0); snowman.scale.set(1, 1, 1); snowman.rotation.set(0, 0, 0); body.scale.set(1, 1, 1);
   faceDir(0, 1, true);
+  removeGremlin(); gremlinT = 9;
   elapsed = 0; gifts = 0; crumbleT = 2.2; giftT = 0.6; queued = null; treeT = 4;
   for (let k = 0; k < 3; k++) spawnTree();
   for (const b of trees) b.tree.scale.setScalar(1);
@@ -447,6 +555,44 @@ function start() {
   if (ac && ac.state === 'suspended') ac.resume();
   musicStart();
 }
+// ---------------- leaderboard ----------------
+let lastScore = 0, saved = false;
+const localTop = () => store.get('top', []);
+function renderLB(el, rows, me) {
+  el.innerHTML = '';
+  if (!rows.length) { const li = document.createElement('li'); li.textContent = 'No scores yet — be the first!'; el.append(li); return; }
+  rows.slice(0, el.id === 'lbStart' ? 5 : 10).forEach((r, k) => {
+    const li = document.createElement('li'); if (me && r.name === me.name && r.score === me.score) li.className = 'me';
+    const a = document.createElement('span'); a.className = 'r'; a.textContent = k + 1;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = r.name;
+    const sc = document.createElement('b'); sc.textContent = r.score;
+    li.append(a, n, sc); el.append(li);
+  });
+}
+async function loadLB(el) {
+  if (!SCORES_URL) { document.getElementById('lbTitleStart').textContent = 'Your best runs'; renderLB(el, localTop()); return; }
+  try { const r = await fetch(SCORES_URL); const j = await r.json(); renderLB(el, j.top || []); }
+  catch { renderLB(el, localTop()); }
+}
+async function saveScore() {
+  if (saved) return;
+  const name = (ui('nameIn').value || '').trim().slice(0, 16) || 'Snowman';
+  store.set('name', name); saved = true;
+  ui('saveBtn').disabled = true; ui('saveMsg').textContent = 'Saving…';
+  const row = { name, score: lastScore, gifts, secs: Math.floor(elapsed) };
+  const lt = localTop(); lt.push(row); lt.sort((a, b) => b.score - a.score); store.set('top', lt.slice(0, 10));
+  if (!SCORES_URL) { ui('saveMsg').textContent = 'Saved on this device.'; renderLB(ui('lbOver'), localTop(), row); ui('saveBox').classList.add('hidden'); return; }
+  try {
+    const r = await fetch(SCORES_URL, { method: 'POST', body: JSON.stringify(row) });
+    const j = await r.json();
+    ui('saveMsg').textContent = j.rank ? `Saved! You’re #${j.rank} on the board.` : 'Saved!';
+    renderLB(ui('lbOver'), j.top || [], row); ui('saveBox').classList.add('hidden');
+  } catch {
+    saved = false; ui('saveBtn').disabled = false;
+    ui('saveMsg').textContent = 'Couldn’t reach the online board — saved on this device. Try again?';
+  }
+}
+
 function gameOver() {
   mode = 'over'; overAt = performance.now();
   const score = gifts * 10 + Math.floor(elapsed);
@@ -454,6 +600,10 @@ function gameOver() {
   ui('finalScore').textContent = score;
   ui('finalLine').textContent = `${gifts} gift${gifts === 1 ? '' : 's'} × 10 + ${Math.floor(elapsed)}s survived${nb ? ' · new best!' : ''}`;
   ui('overCard').classList.remove('hidden'); ui('tip').classList.add('hidden');
+  lastScore = score; saved = false;
+  ui('saveBox').classList.remove('hidden'); ui('saveBtn').disabled = false; ui('saveMsg').textContent = '';
+  ui('nameIn').value = store.get('name', ''); loadLB(ui('lbOver'));
+  setTimeout(() => { if (mode === 'over') ui('nameIn').focus(); }, 350);
 }
 
 function blockPos(i, j) { return new THREE.Vector3((i - HALF) * SP, 0, (j - HALF) * SP); }
@@ -494,6 +644,7 @@ function land() {
     sfx.land();
     for (let k = 0; k < 10; k++) { const a = R(0, 6.28); puffs.emit(snowman.position.x + Math.cos(a) * 0.4, snowman.position.y + 0.05, snowman.position.z + Math.sin(a) * 0.4, Math.cos(a) * 2, R(0.5, 1.5), Math.sin(a) * 2, 0.45, 0xeaf6ff, -5); }
     if (b.gift) collect(b);
+    if (gremlin && gremlin.block === b && !gremlin.leaving) stealGift();
     if (queued) { const q = queued; queued = null; setTimeout(() => tryMove(q), 0); }
   } else {
     player.state = 'fall'; player.vy = -2; queued = null;
@@ -530,7 +681,7 @@ function scheduleCrumble() {
 function spawnGift() {
   const live = blocks.filter(b => b.gift).length;
   if (live >= 3) return;
-  const pool = blocks.filter(b => b.state === 'solid' && !b.gift && !b.tree && !(b.i === player.i && b.j === player.j));
+  const pool = blocks.filter(b => b.state === 'solid' && !b.gift && !b.tree && !(gremlin && gremlin.block === b) && !(b.i === player.i && b.j === player.j));
   if (!pool.length) return;
   const b = pool[Math.random() * pool.length | 0];
   b.gift = makeGift(); b.gift.position.y = 0.05; b.gift.scale.setScalar(0.01); b.g.add(b.gift);
@@ -616,12 +767,13 @@ function updatePlayer(dt) {
 // ---------------- input ----------------
 const keys = new Set();
 addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Enter') { e.preventDefault(); saveScore(); } e.stopPropagation(); return; }
   let k = e.key.toLowerCase();
   if (k === 'arrowup') k = 'w'; else if (k === 'arrowdown') k = 's'; else if (k === 'arrowleft') k = 'a'; else if (k === 'arrowright') k = 'd';
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (e.repeat) return;
   if (mode === 'title' && (k === ' ' || k === 'enter')) { start(); return; }
-  if (mode === 'over' && (k === ' ' || k === 'enter') && performance.now() - overAt > 700) { start(); return; }
+  if (mode === 'over' && k === 'enter' && performance.now() - overAt > 700) { start(); return; }
   if (k === 'm') { toggleMusic(); return; }
   if (k === 'p' || k === 'escape') { if (mode === 'play') { mode = 'paused'; ui('pauseCard').classList.remove('hidden'); musicStop(); } else if (mode === 'paused') { mode = 'play'; ui('pauseCard').classList.add('hidden'); musicStart(); } return; }
   if (k === ' ') {
@@ -638,10 +790,12 @@ addEventListener('keyup', e => { let k = e.key.toLowerCase(); keys.delete(k); ke
 addEventListener('blur', () => keys.clear());
 document.querySelectorAll('[data-k]').forEach(btn => btn.addEventListener('pointerdown', e => {
   e.preventDefault(); const k = btn.dataset.k;
-  if (mode === 'title' || (mode === 'over' && performance.now() - overAt > 700)) { start(); return; }
+  if (mode === 'title') { start(); return; } if (mode === 'over') return;
   tryMove(k);
 }));
 ui('startBtn').onclick = start;
+ui('saveBtn').onclick = saveScore;
+loadLB(ui('lbStart'));
 ui('againBtn').onclick = start;
 
 // ---------------- loop ----------------
@@ -661,9 +815,10 @@ function frame() {
       crumbleT -= dt; if (crumbleT <= 0) { scheduleCrumble(); crumbleT = difficulty().every; }
       giftT -= dt; if (giftT <= 0) { spawnGift(); giftT = R(1.5, 3.5); }
       treeT -= dt; if (treeT <= 0) { spawnTree(); treeT = R(2.5, 5); }
+      if (!gremlin) { gremlinT -= dt; if (gremlinT <= 0) { spawnGremlin(); gremlinT = R(5, 10); } }
       ui('time').textContent = elapsed.toFixed(1);
     }
-    updateBlocks(dt, T); updateTrees(dt, T);
+    updateBlocks(dt, T); updateTrees(dt, T); updateGremlin(dt, T);
     if (mode === 'play' || mode === 'over') updatePlayer(dt);
     else if (player.block) snowman.position.set(player.block.g.position.x, player.block.y, player.block.g.position.z);
     // ambient embers rising from the lava
@@ -679,7 +834,7 @@ function frame() {
   renderer.render(scene, camera);
 }
 frame();
-window.__game = { trees, music, treeAllowed, get mode() { return mode; }, get player() { return player; }, blocks, start, tryMove, get gifts() { return gifts; } };
+window.__game = { trees, music, treeAllowed, dbg: { setGifts: n => { gifts = n; }, gremlinNext: () => { gremlinT = 0; spawnGremlin(); }, gremlinBlock: () => gremlin && gremlin.block }, get mode() { return mode; }, get player() { return player; }, blocks, start, tryMove, get gifts() { return gifts; } };
 </script>
 </body>
 </html>
