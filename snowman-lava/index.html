@@ -557,6 +557,15 @@ function start() {
 }
 // ---------------- leaderboard ----------------
 let lastScore = 0, saved = false;
+// random per-browser player id: lets the sheet keep one row per player and reserve names
+const playerId = (() => {
+  let id = store.get('pid', '');
+  if (!/^[A-Za-z0-9-]{8,40}$/.test(id)) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('-'));
+    store.set('pid', id);
+  }
+  return id;
+})();
 const localTop = () => store.get('top', []);
 function renderLB(el, rows, me) {
   el.innerHTML = '';
@@ -579,14 +588,23 @@ async function saveScore() {
   const name = (ui('nameIn').value || '').trim().slice(0, 16) || 'Snowman';
   store.set('name', name); saved = true;
   ui('saveBtn').disabled = true; ui('saveMsg').textContent = 'Saving…';
-  const row = { name, score: lastScore, gifts, secs: Math.floor(elapsed) };
+  const row = { name, score: lastScore, gifts, secs: Math.floor(elapsed), id: playerId };
   const lt = localTop(); lt.push(row); lt.sort((a, b) => b.score - a.score); store.set('top', lt.slice(0, 10));
   if (!SCORES_URL) { ui('saveMsg').textContent = 'Saved on this device.'; renderLB(ui('lbOver'), localTop(), row); ui('saveBox').classList.add('hidden'); return; }
   try {
     const r = await fetch(SCORES_URL, { method: 'POST', body: JSON.stringify(row) });
     const j = await r.json();
-    ui('saveMsg').textContent = j.rank ? `Saved! You’re #${j.rank} on the board.` : 'Saved!';
-    renderLB(ui('lbOver'), j.top || [], row); ui('saveBox').classList.add('hidden');
+    if (!j.ok && j.error === 'name_taken') {
+      saved = false; ui('saveBtn').disabled = false;
+      ui('saveMsg').textContent = `“${name}” is already taken by another player — pick a different name.`;
+      ui('nameIn').focus(); ui('nameIn').select(); return;
+    }
+    if (!j.ok) throw new Error(j.error || 'save failed');
+    store.set('name', j.name || name);
+    ui('saveMsg').textContent = j.improved
+      ? `Saved! You’re #${j.rank} on the board.`
+      : `Saved as ${j.name || name}. Your best is still ${j.best} (#${j.rank}).`;
+    renderLB(ui('lbOver'), j.top || [], { name: j.name || name, score: j.best }); ui('saveBox').classList.add('hidden');
   } catch {
     saved = false; ui('saveBtn').disabled = false;
     ui('saveMsg').textContent = 'Couldn’t reach the online board — saved on this device. Try again?';
