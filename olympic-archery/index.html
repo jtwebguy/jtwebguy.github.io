@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Olympic field archery</title>
+<meta name="description" content="A first-person 3D archery game built with Three.js, set on a sunny Olympic-style range with a packed grandstand. The player aims a traditional recurve bow, holds to draw, and releases to shoot arrows at stationary 3D animal targets (rabbit, turkey, boar, deer, bear) at distances from about 20 to 65 metres, with wind and arrow drop. Scored like field or 3D foam-target archery over three ends of five arrows, with a target cam and scope zoom.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a game, bright but broadcast-tidy
+   IDEA an Olympic TV broadcast of the archery final: navy score bug, gold accents, live target cam
+   PICTURE the 3D range itself, full bleed, with animal targets and grandstand
+   COLOUR sky blue, field green, broadcast navy #0b1f3a, gold #ffc629, coral #ff4f5e for hits
+   TYPE Barlow Condensed 700 for figures + Barlow
+   LAYOUT game fills screen; score bug top-left, total top-right, power bottom-centre, target cam bottom-right; phone same, compacted */
+:root{color-scheme:dark;--navy:#0b1f3a;--navy2:#13305a;--gold:#ffc629;--coral:#ff4f5e;--ink:#fff;--mute:#a9bcd8}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:#0b1f3a;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#wrap{position:fixed;inset:0}
+canvas#c{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.hud{position:absolute;pointer-events:none}
+.cond{font-family:"Barlow Condensed",Barlow,sans-serif}
+#bug{top:calc(12px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));display:flex;align-items:stretch;border-radius:4px;overflow:hidden;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+#bug .lbl{background:var(--gold);color:var(--navy);padding:6px 12px;font-weight:800;font-size:20px;letter-spacing:.01em;display:flex;align-items:center}
+#bug .mid{background:var(--navy);padding:6px 12px;display:flex;flex-direction:column;justify-content:center}
+#bug .mid b{font-size:20px;font-weight:700;line-height:1}
+#bug .mid span{font-size:13px;color:var(--mute)}
+#ends{background:var(--navy2);display:flex;gap:2px;padding:6px 8px;align-items:center}
+.chip{width:26px;height:30px;border-radius:3px;background:rgba(255,255,255,.08);display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif;color:var(--mute)}
+.chip.s10{background:var(--gold);color:var(--navy)}
+.chip.s8{background:#fff;color:var(--navy)}
+.chip.s5{background:#5f7ea8;color:#fff}
+.chip.s0{background:var(--coral);color:#fff}
+.chip.now{outline:2px solid var(--gold);outline-offset:-2px}
+#tot{top:calc(12px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--navy);border-radius:4px;padding:6px 14px 8px;text-align:right;border-bottom:4px solid var(--gold)}
+#tot small{display:block;font-size:13px;color:var(--mute)}
+#tot b{font:800 44px/0.95 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#tot i{font-style:normal;font-size:13px;color:var(--mute)}
+#wind{left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--navy);border-radius:4px;padding:8px 12px;display:flex;gap:10px;align-items:center}
+#wind svg{width:42px;height:22px}
+#wind b{font:700 22px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+#wind span{display:block;font-size:13px;color:var(--mute)}
+#pow{left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(320px,46vw);text-align:center}
+#pow .bar{height:12px;border-radius:6px;background:rgba(11,31,58,.75);overflow:hidden;border:1px solid rgba(255,255,255,.25)}
+#pow .fill{height:100%;width:0;background:linear-gradient(90deg,#fff 0%,var(--gold) 70%,var(--coral) 100%)}
+#pow p{margin:6px 0 0;font-size:14px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#cam{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(260px,36vw);aspect-ratio:3/2;border:3px solid var(--navy);border-top-width:24px;border-radius:4px;opacity:0;transition:opacity .2s}
+#cam.on{opacity:1}
+#cam::before{content:"Target cam";position:absolute;top:-22px;left:6px;font:700 14px "Barlow Condensed",sans-serif;color:var(--gold)}
+#scope{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));height:48px;padding:0 18px;border:0;border-radius:4px;background:var(--navy);color:#fff;font:700 18px "Barlow Condensed",sans-serif;cursor:pointer;border-bottom:3px solid var(--navy2)}
+#scope[aria-pressed=true]{background:var(--gold);color:var(--navy)}
+#scope:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#pop{left:50%;top:26%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity .25s,transform .25s}
+#pop.on{opacity:1;transform:translate(-50%,-60%)}
+#pop b{display:block;font:800 clamp(64px,11vw,110px)/.9 "Barlow Condensed",sans-serif;color:var(--gold);text-shadow:0 3px 0 var(--navy)}
+#pop span{display:inline-block;margin-top:6px;background:var(--navy);padding:4px 12px;border-radius:3px;font:600 18px "Barlow Condensed",sans-serif}
+#pop.miss b{color:var(--coral)}
+#reticle{left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px}
+#ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,31,58,.35);padding:16px}
+.card{background:var(--navy);border-radius:6px;width:min(460px,100%);overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.2)}
+.card .top{background:var(--gold);color:var(--navy);padding:14px 20px}
+.card h1{margin:0;font:800 clamp(32px,6vw,44px)/1 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
+.card .top p{margin:4px 0 0;font-weight:600}
+.card .body{padding:16px 20px 20px}
+.rows{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;margin:0 0 14px;font-size:15px}
+.rows dt{font:700 17px "Barlow Condensed",sans-serif;color:var(--gold);white-space:nowrap}
+.rows dd{margin:0;color:#dfe7f3}
+.rows .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.keys{font-size:14px;color:var(--mute);margin:0 0 16px}
+.keys b{color:#fff}
+.big{font:800 64px/1 "Barlow Condensed",sans-serif;color:var(--gold)}
+.btn{display:block;width:100%;height:50px;border:0;border-radius:4px;background:var(--coral);color:#fff;font:800 22px "Barlow Condensed",sans-serif;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:translateY(1px)}
+@media(max-width:600px){#bug .mid{display:none}#bug .lbl{font-size:17px;padding:4px 8px}.chip{width:22px;height:26px;font-size:15px}#tot b{font-size:34px}#wind{padding:6px 8px}#wind svg{width:30px}#pow p{font-size:12px}#scope{height:44px;padding:0 12px}}
+@media(prefers-reduced-motion:reduce){#pop,#cam{transition:none}}
+</style>
+</head>
+<body>
+
+<div id="wrap">
+<canvas id="c"></canvas>
+<div class="hud" id="bug"><div class="lbl cond" id="endLbl">End 1/3</div><div class="mid"><b class="cond">Field round</b><span id="arrLbl">Arrow 1 of 5</span></div><div id="ends"></div></div>
+<div class="hud" id="tot"><small>Total</small><b id="totN">0</b><i id="bestN">Best 0 / 150</i></div>
+<svg class="hud" id="reticle" viewBox="0 0 34 34"><circle cx="17" cy="17" r="9" fill="none" stroke="#fff" stroke-width="1.5" opacity=".9"/><path d="M17 2v8M17 24v8M2 17h8M24 17h8" stroke="#fff" stroke-width="1.5"/><circle cx="17" cy="17" r="1.6" fill="#ff4f5e"/></svg>
+<div class="hud" id="wind"><svg viewBox="0 0 42 22"><path id="wArrow" d="M4 11h30M26 4l8 7-8 7" fill="none" stroke="#ffc629" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b id="windN">0.0 m/s</b><span>Crosswind</span></div></div>
+<div class="hud" id="pow"><div class="bar"><div class="fill" id="powF"></div></div><p id="powT">Hold to draw · release to shoot</p></div>
+<div class="hud" id="cam"></div>
+<button id="scope" aria-pressed="false">Scope (Z)</button>
+<div class="hud" id="pop"><b id="popN">10</b><span id="popT">Kill zone</span></div>
+<div id="ov"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const canvas=$('c'),wrap=$('wrap');
+const ENDS=3,PER=5,G=9.81;
+let best=0;try{best=+localStorage.getItem('fieldArcheryBest')||0}catch(e){}
+best=Math.max(best,(window.claude?.hot?.data?.best)||0);
+window.claude?.hot?.snapshot?.(()=>({best}));
+
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene();
+const sky=document.createElement('canvas');sky.width=4;sky.height=256;{const g=sky.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#3d8fe0');gr.addColorStop(.6,'#9ccdf2');gr.addColorStop(1,'#e4f1fa');g.fillStyle=gr;g.fillRect(0,0,4,256)}
+const skyT=new THREE.CanvasTexture(sky);skyT.encoding=THREE.sRGBEncoding;scene.background=skyT;
+scene.fog=new THREE.Fog(0xcfe5f5,90,240);
+const camera=new THREE.PerspectiveCamera(55,1,0.05,400);camera.position.set(0,1.6,0);camera.rotation.order='YXZ';scene.add(camera);
+const cam2=new THREE.PerspectiveCamera(32,1.5,0.05,300);
+
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x4f7a32,.75));
+const sun=new THREE.DirectionalLight(0xfff3dd,1.05);sun.position.set(35,60,25);sun.target.position.set(0,0,-40);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-45,right:45,top:50,bottom:-50,near:5,far:180});sun.shadow.bias=-0.0006;
+scene.add(sun,sun.target);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85,flatShading:true},o));
+// grass
+const gc=document.createElement('canvas');gc.width=gc.height=256;{const g=gc.getContext('2d');for(let i=0;i<8;i++){g.fillStyle=i%2?'#5fa53e':'#68b046';g.fillRect(i*32,0,32,256)}let s=7;for(let i=0;i<1600;i++){s=s*16807%2147483647;const x=s%256;s=s*16807%2147483647;g.fillStyle=s%3?'rgba(40,90,25,.18)':'rgba(255,255,200,.08)';g.fillRect(x,s%256,1,3)}}
+const gT=new THREE.CanvasTexture(gc);gT.wrapS=gT.wrapT=THREE.RepeatWrapping;gT.repeat.set(30,30);gT.encoding=THREE.sRGBEncoding;
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(320,320),new THREE.MeshStandardMaterial({map:gT,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.z=-60;ground.receiveShadow=true;scene.add(ground);
+const line=new THREE.Mesh(new THREE.PlaneGeometry(24,.12),M(0xffffff,{flatShading:false}));line.rotation.x=-Math.PI/2;line.position.set(0,.01,-1);scene.add(line);
+const mat=new THREE.Mesh(new THREE.BoxGeometry(2.4,.04,1.6),M(0x1d3f75));mat.position.set(0,.02,.2);mat.receiveShadow=true;scene.add(mat);
+
+// backstop banners
+const bc=document.createElement('canvas');bc.width=1024;bc.height=128;{const g=bc.getContext('2d');const cols=['#0b1f3a','#e8006f','#13305a','#ffc629'];for(let i=0;i<4;i++){g.fillStyle=cols[i];g.fillRect(i*256,0,256,128);g.fillStyle=i==3?'#0b1f3a':'#fff';g.font='bold 64px "Barlow Condensed", Arial Narrow, sans-serif';g.textAlign='center';g.fillText(i%2?'FIELD 3D':'ARCHERY',i*256+128,86)}}
+const bT=new THREE.CanvasTexture(bc);bT.wrapS=THREE.RepeatWrapping;bT.repeat.set(10,1);bT.encoding=THREE.sRGBEncoding;
+const wall=new THREE.Mesh(new THREE.BoxGeometry(200,2.2,.4),[M(0x0b1f3a),M(0x0b1f3a),M(0x0b1f3a),M(0x0b1f3a),new THREE.MeshStandardMaterial({map:bT,roughness:.9}),M(0x0b1f3a)]);
+wall.position.set(0,1.1,-78);wall.receiveShadow=true;scene.add(wall);
+// grandstand
+const ROWS=9,PERROW=110;
+const conc=M(0xb9c3cf);
+for(let r=0;r<ROWS;r++){const b=new THREE.Mesh(new THREE.BoxGeometry(170,.6+r*.7,1.1),r%2?conc:M(0xa7b2c0));b.position.set(0,(.6+r*.7)/2+.6,-81-r*1.1);scene.add(b)}
+const fascia=new THREE.Mesh(new THREE.BoxGeometry(172,1.6,.4),M(0xe8006f));fascia.position.set(0,ROWS*.7+3.2,-81-ROWS*1.1);scene.add(fascia);
+const crowd=new THREE.InstancedMesh(new THREE.BoxGeometry(.5,.75,.35),M(0xffffff,{flatShading:true}),ROWS*PERROW);
+{const d=new THREE.Object3D(),col=new THREE.Color(),shirts=[0xe8006f,0xffc629,0xffffff,0x1d74d8,0xff4f5e,0x2bb673,0x0b1f3a,0xf28c28,0x7b4fd6,0x00a3c4];let s=11,n=0;
+for(let r=0;r<ROWS;r++)for(let i=0;i<PERROW;i++){s=s*16807%2147483647;if(s%7==0)continue;const x=-82+i*1.5+(s%10)/20;d.position.set(x,.6+r*.7+.6+.38,-80.8-r*1.1);d.scale.setScalar(.9+(s%5)/20);d.updateMatrix();crowd.setMatrixAt(n,d.matrix);col.setHex(shirts[s%shirts.length]);crowd.setColorAt(n,col);n++}
+crowd.count=n;}
+scene.add(crowd);
+
+// flags (wind)
+const flags=[];
+for(const [x,z] of [[-12,-12],[12,-12],[-14,-45],[14,-45],[0,-74]]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,6,6),M(0xe8edf3));p.position.set(x,3,z);p.castShadow=true;scene.add(p);
+const piv=new THREE.Group();piv.position.set(x,5.6,z);const f=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.8,6,1),M(0xffc629,{side:THREE.DoubleSide,flatShading:false}));f.position.x=.7;piv.add(f);scene.add(piv);flags.push({piv,f,base:f.geometry.attributes.position.array.slice()})}
+
+// ---- animals ----
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function ell(g,m,rx,ry,rz,x,y,z){const e=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),m);e.scale.set(rx,ry,rz);e.position.set(x,y,z);e.castShadow=true;g.add(e);return e}
+function limb(g,m,a,b,r,r2){const d=b.clone().sub(a),L=d.length();const c=new THREE.Mesh(new THREE.CylinderGeometry(r2??r*.75,r,L,8),m);c.position.copy(a).addScaledVector(d,.5);c.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());c.castShadow=true;g.add(c);return c}
+const ANIMALS=[
+{name:'Rabbit',x:-7,z:-18,ry:.25,col:0x9a8166,body:[0,.19,.25,.17,.14],head:[.21,.32,.1,.09,.08],vital:[.05,.18,.04,.085],legs:null,
+ extra(g,m,lt){ell(g,m,.035,.16,.02,.18,.5,.035).rotation.z=-.25;ell(g,m,.035,.16,.02,.15,.5,-.035).rotation.z=-.4;ell(g,lt,.06,.06,.06,-.25,.22,0);ell(g,m,.12,.1,.1,-.1,.11,.06);ell(g,M(0x222222),.012,.012,.012,.28,.35,.06)}},
+{name:'Turkey',x:7,z:-28,ry:-.2,col:0x3b2f2a,body:[0,.6,.3,.26,.21],head:[.32,1.02,.06,.07,.055],neck:[.22,.7,.31,.97,.045],vital:[.06,.62,.055,.12],legs:{xs:[.02],len:.38,r:.025,zo:.07,c:0xc98b5a},
+ extra(g,m){const fan=new THREE.Group();const fm=M(0x6a4a30),tip=M(0xe7d7b8);for(let i=0;i<11;i++){const a=-1.3+i*.26;const f=new THREE.Mesh(new THREE.BoxGeometry(.07,.5,.015),i%2?fm:M(0x5a3c26));f.position.set(Math.sin(a)*.25,Math.cos(a)*.25,0);f.rotation.z=-a;f.castShadow=true;fan.add(f);const t=new THREE.Mesh(new THREE.BoxGeometry(.07,.06,.02),tip);t.position.set(Math.sin(a)*.5,Math.cos(a)*.5,0);t.rotation.z=-a;fan.add(t)}fan.position.set(-.26,.7,-.02);fan.rotation.y=.9;fan.rotation.z=.25;g.add(fan);
+ ell(g,M(0xd8303a),.03,.06,.03,.36,.95,0);ell(g,M(0xe3b04b),.04,.015,.015,.39,1.02,0);ell(g,M(0x2a6f73),.2,.16,.05,.02,.62,.17)}},
+{name:'Boar',x:-9,z:-38,ry:.18,col:0x4a3426,body:[0,.55,.62,.33,.28],head:[.66,.5,.26,.19,.17],vital:[.26,.5,.07,.16],legs:{xs:[-.4,.38],len:.42,r:.06,zo:.13,c:0x2e2018},
+ extra(g,m){limb(g,M(0x6b4b3a),V(.85,.44,0),V(1.0,.4,0),.07,.08);const tusk=M(0xf3ead8);limb(g,tusk,V(.92,.37,.07),V(.96,.48,.1),.015,.005);limb(g,tusk,V(.92,.37,-.07),V(.96,.48,-.1),.015,.005);
+ ell(g,m,.05,.08,.02,.55,.7,.1);ell(g,m,.05,.08,.02,.55,.7,-.1);for(let i=0;i<7;i++)ell(g,M(0x2a1c14),.09,.06,.04,.4-i*.12,.86-Math.abs(i-2)*.01,0)}},
+{name:'Deer',x:8,z:-50,ry:-.15,col:0x9a6a3e,body:[0,1.05,.75,.38,.3],head:[1.0,1.72,.22,.12,.11],neck:[.55,1.2,.88,1.66,.16],vital:[.36,1.0,.09,.2],legs:{xs:[-.5,.48],len:.9,r:.07,zo:.15,c:0x6b4a2c},
+ extra(g,m,lt){ell(g,lt,.55,.18,.24,0,.84,0);ell(g,lt,.1,.14,.06,-.75,1.15,0);ell(g,M(0x3a2a1c),.08,.06,.06,1.2,1.66,0);ell(g,m,.1,.05,.03,.9,1.86,.1).rotation.z=.6;ell(g,m,.1,.05,.03,.9,1.86,-.1).rotation.z=.6;
+ const an=M(0xd9c7a3);for(const s of [1,-1]){const a=V(.95,1.82,.05*s),b=V(.85,2.1,.18*s),c=V(1.1,2.3,.2*s);limb(g,an,a,b,.025,.02);limb(g,an,b,c,.02,.012);limb(g,an,V(.93,2.15,.18*s),V(.95,2.35,.17*s),.015,.008);limb(g,an,V(1.02,2.24,.19*s),V(1.03,2.42,.18*s),.014,.006)}}},
+{name:'Bear',x:-1,z:-65,ry:.12,col:0x2b1d14,body:[0,.92,.92,.56,.48],head:[1.0,1.02,.3,.26,.25],vital:[.42,.86,.11,.25],legs:{xs:[-.6,.58],len:.72,r:.15,zo:.27,c:0x22170f},
+ extra(g,m){ell(g,m,.4,.42,.4,.58,1.05,0);limb(g,M(0x5a4030),V(1.18,.98,0),V(1.38,.92,0),.11,.09);ell(g,M(0x111111),.04,.035,.04,1.4,.93,0);ell(g,m,.08,.08,.04,.9,1.28,.14);ell(g,m,.08,.08,.04,.9,1.28,-.14);ell(g,m,.3,.3,.3,-.6,1.08,0)}}
+];
+const ringM=new THREE.MeshBasicMaterial({color:0xf6ecd2,transparent:true,opacity:.7,fog:true});
+const targets=ANIMALS.map(a=>{
+ const g=new THREE.Group(),m=M(a.col),lt=M(new THREE.Color(a.col).lerp(new THREE.Color(0xffffff),.55));const hit=[];
+ const [bx,by,rx,ry,rz]=a.body;ell(g,m,rx,ry,rz,bx,by,0);hit.push({c:V(bx,by,0),r:V(rx,ry,rz),t:'body'});
+ const [hx,hy,hrx,hry,hrz]=a.head;ell(g,m,hrx,hry,hrz,hx,hy,0);hit.push({c:V(hx,hy,0),r:V(hrx*1.1,hry*1.1,hrz*1.1),t:'head'});
+ if(a.neck){const [x1,y1,x2,y2,r]=a.neck;limb(g,m,V(x1,y1,0),V(x2,y2,0),r*1.2,r*.9);hit.push({c:V((x1+x2)/2,(y1+y2)/2,0),r:V(Math.abs(x2-x1)/2+r,Math.abs(y2-y1)/2+r*.4,r*1.1),t:'body'})}
+ if(a.legs){const lm=M(a.legs.c);for(const x of a.legs.xs)for(const s of [1,-1]){const top=V(x,by-ry*.5,a.legs.zo*s),bot=V(x+(s>0?.02:-.02),0,a.legs.zo*s);limb(g,lm,top,bot,a.legs.r,a.legs.r*.7)}}
+ a.extra(g,m,lt);
+ const [vx,vy,r10,r8]=a.vital;const zz=rz*Math.sqrt(Math.max(0,1-((vx-bx)/rx)**2-((vy-by)/ry)**2))+.006;
+ for(const r of [r10,r8]){const ring=new THREE.Mesh(new THREE.RingGeometry(r-Math.max(.008,r*.07),r,40),ringM);ring.position.set(vx,vy,zz);g.add(ring)}
+ const dot=new THREE.Mesh(new THREE.CircleGeometry(r10*.18,16),ringM);dot.position.set(vx,vy,zz);g.add(dot);
+ g.position.set(a.x,0,a.z);g.rotation.y=a.ry;scene.add(g);g.updateMatrixWorld(true);
+ const dist=Math.round(Math.hypot(a.x,a.z));
+ // distance sign
+ const sc=document.createElement('canvas');sc.width=256;sc.height=128;const sg=sc.getContext('2d');sg.fillStyle='#0b1f3a';sg.fillRect(0,0,256,128);sg.fillStyle='#ffc629';sg.fillRect(0,0,256,14);sg.fillStyle='#fff';sg.font='bold 62px "Barlow Condensed", Arial Narrow, sans-serif';sg.textAlign='center';sg.fillText(dist+' m',128,80);sg.font='600 28px Barlow, Arial, sans-serif';sg.fillText(a.name,128,114);
+ const st=new THREE.CanvasTexture(sc);st.encoding=THREE.sRGBEncoding;const sign=new THREE.Mesh(new THREE.PlaneGeometry(1,.5),new THREE.MeshBasicMaterial({map:st}));
+ const sx=a.x+(a.x<0?-1.8:1.8)*(1+dist/60);sign.position.set(sx,.75,a.z+.6);sign.lookAt(0,.75,0);scene.add(sign);
+ limb(scene,M(0xe8edf3),V(sx,0,a.z+.58),V(sx,.5,a.z+.58),.03);
+ return {a,g,hit,dist};
+});
+
+// ---- bow (in camera) ----
+const bow=new THREE.Group();camera.add(bow);
+const wood=M(0x5b3519,{roughness:.6}),limbM=M(0x1a1a1a,{roughness:.4});
+const riser=new THREE.Mesh(new THREE.BoxGeometry(.05,.36,.05),wood);bow.add(riser);
+const grip=new THREE.Mesh(new THREE.BoxGeometry(.055,.11,.07),M(0x2a1a10));bow.add(grip);
+const limbPts=s=>[V(0,.17*s,0),V(0,.4*s,-.07),V(0,.62*s,-.06),V(0,.72*s,.01)];
+for(const s of [1,-1])bow.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(limbPts(s)),16,.014,6),limbM));
+const strGeo=new THREE.BufferGeometry().setFromPoints([V(0,.72,.01),V(0,0,.05),V(0,-.72,.01)]);
+const string=new THREE.Line(strGeo,new THREE.LineBasicMaterial({color:0xf2f2f2}));bow.add(string);
+function makeArrow(){const g=new THREE.Group();const sh=new THREE.Mesh(new THREE.CylinderGeometry(.0065,.0065,.78,6),M(0xd9b98a));sh.rotation.x=Math.PI/2;sh.position.z=-.39;g.add(sh);
+ const tip=new THREE.Mesh(new THREE.ConeGeometry(.011,.05,6),M(0x9aa4ad,{metalness:.6,roughness:.35}));tip.rotation.x=Math.PI/2;tip.position.z=.02;g.add(tip);
+ const fm=M(0xff4f5e,{side:THREE.DoubleSide}),cm=M(0xffffff,{side:THREE.DoubleSide});
+ for(let i=0;i<3;i++){const f=new THREE.Mesh(new THREE.PlaneGeometry(.022,.09),i?fm:cm);f.position.set(Math.cos(i*2.09)*.013,Math.sin(i*2.09)*.013,-.72);f.rotation.set(Math.PI/2,0,0);f.rotateY(i*2.09);g.add(f)}
+ const nk=new THREE.Mesh(new THREE.BoxGeometry(.014,.014,.02),M(0xffc629));nk.position.z=-.78;g.add(nk);g.traverse(o=>o.castShadow=true);return g}
+const nocked=makeArrow();nocked.rotation.y=Math.PI;bow.add(nocked);// tip toward -z
+bow.position.set(-.2,-.08,-.62);bow.rotation.set(.04,.12,.16);bow.scale.setScalar(.55);
+
+// ---- state ----
+let yaw=0,pitch=.03,zoom=false,drawing=false,power=0,hold=0,ready=false,playing=false,flying=null,stuck=[],scores=[],end=0,shot=0,camHold=0,camFocus=null,wind=0,t=0,pending=null;
+const keys={};
+function newWind(){wind=+((Math.random()*2-1)*(1.2+end*1.2)).toFixed(1);$('windN').textContent=Math.abs(wind).toFixed(1)+' m/s';$('wArrow').setAttribute('transform',wind<0?'rotate(180 21 11)':'');
+ for(const f of flags){f.piv.rotation.y=wind<0?Math.PI:0;f.piv.scale.x=.4+Math.abs(wind)/3.5}}
+function hud(){const ch=[];for(let e=0;e<ENDS;e++)for(let i=0;i<PER;i++){const v=scores[e*PER+i];const now=playing&&e==end&&i==shot;ch.push(`<div class="chip ${v==null?'':'s'+v} ${now?'now':''}">${v==null?'':v==10?'X':v}</div>`);if(i==PER-1&&e<ENDS-1)ch.push('<div style="width:6px"></div>')}
+ $('ends').innerHTML=ch.join('');$('endLbl').textContent=`End ${Math.min(end+1,ENDS)}/${ENDS}`;$('arrLbl').textContent=`Arrow ${Math.min(shot+1,PER)} of ${PER}`;
+ $('totN').textContent=scores.reduce((s,v)=>s+(v||0),0);$('bestN').textContent=`Best ${best} / ${ENDS*PER*10}`}
+const listRows=()=>targets.map(o=>`<dt>${o.dist} m</dt><dd>${o.a.name}</dd><dd class="r">10 · 8 · 5</dd>`).join('');
+function overlay(html,btn,fn){const ov=$('ov');ov.innerHTML=`<div class="card">${html}<div class="body" style="padding-top:0"><button class="btn" id="go">${btn}</button></div></div>`;ov.hidden=false;const b=$('go');b.onclick=()=>{ov.hidden=true;fn()};setTimeout(()=>b.focus(),50)}
+function intro(){overlay(`<div class="top"><h1>Olympic field archery</h1><p>Three ends · five arrows · 3D animal targets</p></div><div class="body"><dl class="rows">${listRows()}</dl>
+ <p class="keys"><b>Move</b> mouse or drag to aim · <b>Hold</b> click, touch or Space to draw · <b>Release</b> to loose · <b>Z</b> scope. Inner ring 10 (X), outer ring 8, any other body hit 5. Watch the flags for wind and aim above for drop.</p></div>`,'Take the line',startGame)}
+function clearStuck(){for(const s of stuck)scene.remove(s);stuck=[]}
+function startGame(){clearStuck();scores=[];end=0;shot=0;playing=true;newWind();hud();ready=true}
+function resolve(v,label){scores[end*PER+shot]=v;const p=$('pop');p.classList.toggle('miss',v==0);$('popN').textContent=v==10?'X':v;$('popT').textContent=label;p.classList.add('on');setTimeout(()=>p.classList.remove('on'),1300);
+ shot++;hud();pending=setTimeout(()=>{if(shot<PER){ready=true;hud();return}
+ const es=scores.slice(end*PER,end*PER+PER),sum=es.reduce((a,b)=>a+b,0),tot=scores.reduce((a,b)=>a+b,0);
+ if(end<ENDS-1){overlay(`<div class="top"><h1>End ${end+1} · ${sum}</h1><p>Total ${tot} after ${(end+1)*PER} arrows</p></div><div class="body"><p class="keys">${es.map(v=>v==10?'X':v).join(' · ')}. Arrows are pulled and the wind is shifting for the next end.</p></div>`,`Shoot end ${end+2}`,()=>{end++;shot=0;clearStuck();newWind();hud();ready=true})}
+ else{playing=false;const nb=tot>best;if(nb){best=tot;try{localStorage.setItem('fieldArcheryBest',best)}catch(e){}}const xs=scores.filter(v=>v==10).length;
+ overlay(`<div class="top"><h1>Final ${tot}</h1><p>${nb?'New personal best':'Best '+best} · ${xs} X · ${scores.filter(v=>v>0).length}/15 hits</p></div><div class="body"><div class="big">${tot}<span style="font-size:24px;color:#a9bcd8"> / 150</span></div><p class="keys">${['Ends',...[0,1,2].map(e=>scores.slice(e*PER,e*PER+PER).reduce((a,b)=>a+b,0))].join(' · ').replace('Ends ·','Ends:')}</p></div>`,'Shoot again',startGame);hud()}},1500)}
+
+function release(){drawing=false;$('powT').textContent='Hold to draw · release to shoot';
+ if(power<.18||!ready){power=0;return}
+ ready=false;const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+ const a=makeArrow();const pos=camera.position.clone().add(V(0,-.04,0)).addScaledVector(dir,.8);a.position.copy(pos);scene.add(a);
+ flying={m:a,pos,vel:dir.multiplyScalar(30+58*power),time:0};power=0;camHold=0;camFocus=null}
+const tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3(),inv=new THREE.Matrix4();
+function segHit(s,e){let best=null;
+ if(e.y<=0){const u=s.y/(s.y-e.y);best={u,ground:true}}
+ for(const tg of targets){inv.copy(tg.g.matrixWorld).invert();const ls=tmpA.copy(s).applyMatrix4(inv),le=tmpB.copy(e).applyMatrix4(inv);
+  for(const h of tg.hit){const fx=(ls.x-h.c.x)/h.r.x,fy=(ls.y-h.c.y)/h.r.y,fz=(ls.z-h.c.z)/h.r.z,dx=(le.x-ls.x)/h.r.x,dy=(le.y-ls.y)/h.r.y,dz=(le.z-ls.z)/h.r.z;
+   const A=dx*dx+dy*dy+dz*dz,B=2*(fx*dx+fy*dy+fz*dz),C=fx*fx+fy*fy+fz*fz-1;if(A<1e-9)continue;const D=B*B-4*A*C;if(D<0)continue;
+   let u=C<0?0:(-B-Math.sqrt(D))/(2*A);if(u<0||u>1)continue;if(!best||u<best.u){const lp=ls.clone().lerp(le,u);best={u,tg,h,lp}}}}
+ return best}
+function stepArrow(f,h){const s=f.pos.clone();f.vel.y-=G*h;f.vel.x+=wind*.55*h;const e=s.clone().addScaledVector(f.vel,h);const hit=segHit(s,e);
+ if(hit){const p=s.clone().lerp(e,hit.u);const d=f.vel.clone().normalize();f.m.position.copy(p).addScaledVector(d,hit.ground?.05:.14);f.m.lookAt(f.m.position.clone().add(d));stuck.push(f.m);camFocus=p.clone();camHold=1.7;flying=null;
+  if(hit.ground)return resolve(0,'Miss · in the grass');
+  const nm=hit.tg.a.name;if(hit.h.t=='head')return resolve(5,'Head · '+nm);
+  const [vx,vy,r10,r8]=hit.tg.a.vital,dd=Math.hypot(hit.lp.x-vx,hit.lp.y-vy);
+  return dd<=r10?resolve(10,'Inner ring · '+nm):dd<=r8?resolve(8,'Vital ring · '+nm):resolve(5,'Body · '+nm)}
+ f.pos.copy(e);f.time+=h;f.m.position.copy(e);f.m.lookAt(e.clone().add(f.vel));
+ if(f.time>4||e.z<-90||Math.abs(e.x)>80){scene.remove(f.m);flying=null;camHold=0;resolve(0,'Miss · over the range')}}
+
+// input
+let lx=null,ly=null,pid=null;
+canvas.addEventListener('pointerdown',e=>{if(!ready||!playing)return;pid=e.pointerId;canvas.setPointerCapture(pid);lx=e.clientX;ly=e.clientY;drawing=true;hold=0});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'&&!drawing){lx=null;return}
+ if(lx!=null){const k=.0016*camera.fov/55;yaw-=(e.clientX-lx)*k;pitch-=(e.clientY-ly)*k;clampAim()}lx=e.clientX;ly=e.clientY});
+const up=e=>{if(drawing&&e.pointerId===pid)release();pid=null;if(e.pointerType!='mouse')lx=null};
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',e=>{drawing=false;power=0});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function clampAim(){yaw=Math.max(-.6,Math.min(.6,yaw));pitch=Math.max(-.25,Math.min(.35,pitch))}
+function toggleZoom(){zoom=!zoom;$('scope').setAttribute('aria-pressed',zoom)}
+$('scope').onclick=toggleZoom;
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code=='KeyZ')toggleZoom();if(e.code=='Space'){e.preventDefault();if(!e.repeat&&ready&&playing&&$('ov').hidden){drawing=true;hold=0}}});
+addEventListener('keyup',e=>{keys[e.code]=0;if(e.code=='Space'&&drawing)release()});
+
+// posed opening: a few arrows already in the targets
+function pose(){const put=(i,dx,dy,ang)=>{const tg=targets[i],[vx,vy]=tg.a.vital,p=V(vx+dx,vy+dy,tg.a.body[4]*.75).applyMatrix4(tg.g.matrixWorld);const a=makeArrow();a.position.copy(p);a.lookAt(p.clone().add(p.clone().sub(camera.position).normalize().add(V(ang,0,0))));scene.add(a);stuck.push(a)};
+ put(3,.02,.03,.02);put(3,-.12,.1,-.03);put(4,.05,-.02,.01);put(2,.0,.12,.03);yaw=-.02;pitch=.04}
+pose();
+
+function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+const ro=new ResizeObserver(resize);ro.observe(wrap);resize();
+
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+ const ks=dt*.35*camera.fov/55;if(keys.ArrowLeft)yaw+=ks;if(keys.ArrowRight)yaw-=ks;if(keys.ArrowUp)pitch+=ks;if(keys.ArrowDown)pitch-=ks;clampAim();
+ if(drawing){power=Math.min(1,power+dt/.9);hold+=dt;if(hold>3.2)$('powT').textContent='Arm tiring, release soon'}
+ const fat=Math.max(0,hold-3.2)*(drawing?1:0),amp=(.0012+.0035*power+fat*.012)*(drawing?1:.4);
+ camera.rotation.y=yaw+amp*(Math.sin(t*1.3)+.6*Math.sin(t*3.1+1));camera.rotation.x=pitch+amp*(Math.sin(t*1.7+2)+.5*Math.sin(t*2.6));
+ const tf=zoom?16:55;if(Math.abs(camera.fov-tf)>.05){camera.fov+=(tf-camera.fov)*Math.min(1,dt*10);camera.updateProjectionMatrix()}
+ bow.visible=camera.fov>30;
+ const pull=power*.42;const sp=strGeo.attributes.position;sp.setZ(1,.05+pull);sp.needsUpdate=true;nocked.position.z=.05+pull-.78;nocked.visible=ready;
+ $('powF').style.width=(power*100)+'%';
+ for(const f of flags){const a=f.f.geometry.attributes.position;for(let i=0;i<a.count;i++){const x=f.base[i*3];a.setZ(i,Math.sin(t*6+x*4)*.08*(x+.7)*(.3+Math.abs(wind)/4))}a.needsUpdate=true}
+ if(flying){let r=dt;while(flying&&r>0){const h=Math.min(1/240,r);stepArrow(flying,h);r-=h}}
+ renderer.setScissorTest(false);renderer.setViewport(0,0,wrap.clientWidth,wrap.clientHeight);renderer.render(scene,camera);
+ const camEl=$('cam');let show=false;
+ if(flying){const p=flying.pos;cam2.position.set(p.x+1.1,p.y+.35,p.z+1.4);cam2.lookAt(p);show=true}
+ else if(camHold>0&&camFocus){camHold-=dt;cam2.position.set(camFocus.x+1.6,camFocus.y+.55,camFocus.z+2.2);cam2.lookAt(camFocus);show=true}
+ camEl.classList.toggle('on',show);
+ if(show){const r=camEl.getBoundingClientRect(),wr=wrap.getBoundingClientRect(),H=wrap.clientHeight;const x=r.left-wr.left+3,y=r.top-wr.top+24,w=r.width-6,h=r.height-27;
+  cam2.aspect=w/h;cam2.updateProjectionMatrix();renderer.setViewport(x,H-y-h,w,h);renderer.setScissor(x,H-y-h,w,h);renderer.setScissorTest(true);renderer.render(scene,cam2)}
+ requestAnimationFrame(frame)}
+newWind();hud();intro();requestAnimationFrame(frame);
+}
+</script>
+
+</body>
+</html>
