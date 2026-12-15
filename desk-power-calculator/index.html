@@ -316,12 +316,14 @@ function build(){
  {const g=new THREE.Group();
   box(.22,.46,.46,M(0x2b2a2e,{roughness:.35,metalness:.3}),-.58,.235,-.2,g);
   const glass=box(.005,.38,.36,M(0x111111,{roughness:.1,metalness:.5,transparent:true,opacity:.8}),-.468,.24,-.2,g);
-  const fanM=new THREE.MeshStandardMaterial({color:0x222222,emissive:0xff5a3c,emissiveIntensity:0});
-  const fans=[];[.34,.16].forEach(y=>{const f=cyl(.07,.07,.01,fanM,-.47,y,-.24,g);f.rotation.z=Math.PI/2;fans.push(f)});
+  // running LEDs: two strips down the front panel
+  const runLeds=[];
+  for(const x of [-.66,-.5])for(let i=0;i<12;i++){const m=new THREE.MeshStandardMaterial({color:0x151515,emissive:0x5fe0ff,emissiveIntensity:0});
+   const b=box(.012,.022,.004,m,x,.405-i*.03,.032,g);b.castShadow=false;runLeds.push({m,i})}
   const led=box(.005,.01,.3,new THREE.MeshStandardMaterial({color:0x111111,emissive:0x5fe0ff,emissiveIntensity:0}),-.47,.45,-.2,g);
-  const pl=new THREE.PointLight(0xff7a55,0,.8);pl.position.set(-.4,.25,-.2);g.add(pl);
+  const pl=new THREE.PointLight(0x5fe0ff,0,.8);pl.position.set(-.58,.25,.2);g.add(pl);
   box(.01,.03,.03,M(0x111111),-.58,.42,.035,g);
-  glows.pc={mats:[fanM,led.material],light:pl,fans};reg('pc',g)}
+  glows.pc={mats:[led.material],light:pl,runLeds};reg('pc',g)}
  // laptop (open, on desk left)
  {const g=new THREE.Group();g.position.set(-.53,TOP,-.1);g.rotation.y=.35;
   const al=M(0xb9bcc2,{roughness:.35,metalness:.5});
@@ -483,7 +485,7 @@ function build(){
  (function loop(){requestAnimationFrame(loop);const t=clock.getElapsedTime();
   if(goal){cam.position.lerp(goal.p,.08);ctl.target.lerp(goal.t,.08);if(cam.position.distanceTo(goal.p)<.005)goal=null}
   ctl.update();
-  if(!reduce&&S.dev[0].on)glows.pc.fans.forEach(f=>f.rotation.y+=.3);
+  {const pcOn=live(S.dev[0]),h=(t*9)%12;glows.pc.runLeds.forEach(({m,i})=>{const d=(h-i+12)%12;m.emissiveIntensity=!pcOn?0:reduce?1.2:d<1?2.5:d<4?1.6-d*.35:.12})}
   const flow=(ds,path,w)=>{const show=w>0&&!reduce;ds.forEach((d,i)=>{d.visible=show;if(show){const u=((t*.25*(.5+Math.min(w,400)/400))+i/ds.length)%1;d.position.copy(path.getPointAt(u))}})};
   flow(dotsSt,cStrip,L.empty?0:calc.stW);flow(dotsW,cDirect,calc.gW);flow(dotsC,cWall,L.chg);
   R.render(sc,cam)})();
