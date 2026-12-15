@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cozy desk power calculator</title>
-<meta name="claude:search" content="An interactive 3D desk scene with a desktop PC or laptop, monitor, lamp, speakers, router, phone charger and a portable power station plugged into a wall outlet. Click devices in the scene or use the list to switch them on, set watts and hours, choose wall outlet or power station for each device, and see total draw, daily energy, monthly cost and how long the power station would last. A home energy or wattage calculator with a cozy illustrated room.">
+<meta name="claude:search" content="An interactive 3D desk scene with a desktop PC or laptop, monitor, lamp, speakers, router, phone charger and a portable power station plugged into a wall outlet. Click devices in the scene or use the list to switch them on, set watts and hours, choose wall outlet or power station for each device, include recharging the power station from the wall, and see total draw, daily energy, monthly cost and how long the power station would last. A home energy or wattage calculator with a cozy illustrated room.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
@@ -48,6 +48,7 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
 .bars div{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
 .bars s{display:block;height:10px;border-radius:6px;background:var(--acc);text-decoration:none}
 .bars s.station{background:var(--green)}
+.chk{display:flex;gap:10px;align-items:center;font-weight:700;cursor:pointer;margin-bottom:10px;min-height:44px}
 .bars em{display:block;font-style:normal;color:var(--mute);font-size:12px}
 .srcb{margin-top:4px;font:700 13px "Nunito Sans",sans-serif;min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--mute);cursor:pointer}
 .srcb[data-s=station]{background:color-mix(in srgb,var(--green) 16%,var(--field));border-color:var(--green);color:var(--green)}
@@ -94,10 +95,22 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
         <select id="cap"><option value="256">256 Wh</option><option value="512">512 Wh</option><option value="1024" selected>1,024 Wh</option><option value="2048">2,048 Wh</option><option value="3600">3,600 Wh</option></select></div>
       <div><label for="eff">Inverter efficiency %</label><input id="eff" type="number" min="50" max="100" value="85"></div>
       <div><label for="rate">Price per kWh</label><input id="rate" type="number" min="0" step="0.5" value="14"></div>
-      <div><label for="cur">Currency symbol</label><input id="cur" type="text" value="P" maxlength="4" style="width:100%;font:16px 'Nunito Sans';padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px"></div>
+      <div><label for="cur">Currency symbol</label><input id="cur" type="text" value="P" maxlength="4" style="width:100%;font:16px 'Nunito Sans',sans-serif;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px"></div>
     </div>
     <div class="bar"><i id="socBar" style="width:100%"></i></div>
     <div class="note" id="socTxt"></div>
+
+    <h2>Charging the power station</h2>
+    <label class="chk" for="chg"><input class="sw" type="checkbox" id="chg"><span>Plugged into the wall and charging now</span></label>
+    <div class="grid2">
+      <div><label for="chgW">Charge rate, W from wall</label><input id="chgW" type="number" min="0" step="10" value="400"></div>
+      <div><label for="chgEff">Charging efficiency %</label><input id="chgEff" type="number" min="50" max="100" value="90"></div>
+    </div>
+    <div class="big" style="margin:12px 0 0">
+      <div><b id="cFull">–</b><span id="cFullL">full charge from empty</span></div>
+      <div><b id="cDay">–</b><span id="cDayL">to put back a day of use</span></div>
+    </div>
+    <div class="note" id="chgTxt"></div>
     <p class="note">Wattages are typical sample figures; check the label or a plug-in meter for your own gear. Month = 30 days.</p>
   </aside>
 </main>
@@ -116,7 +129,7 @@ const DEF=[
  {id:'router',name:'Wi-Fi router',note:'always on',w:10,h:24,on:true,src:'station'},
  {id:'kb',name:'Keyboard & mouse',note:'RGB, USB',w:4,h:6,on:true,src:'station'}
 ];
-let S={dev:DEF.map(d=>({...d})),comp:'desktop',cap:1024,eff:85,rate:14,cur:'P'};
+let S={dev:DEF.map(d=>({...d})),comp:'desktop',cap:1024,eff:85,rate:14,cur:'P',chg:false,chgW:400,chgEff:90};
 try{const s=JSON.parse(localStorage.getItem('deskpower3')||'null');if(s&&s.dev&&s.dev.length===DEF.length)S={...S,...s};}catch(e){}
 const save=()=>{try{localStorage.setItem('deskpower3',JSON.stringify(S))}catch(e){}};
 const shown=d=>d.id==='pc'?S.comp==='desktop':d.id==='lap'?S.comp==='laptop':true;
@@ -134,7 +147,7 @@ $('list').innerHTML=S.dev.map((d,i)=>`<div class="row" id="row-${d.id}">
  <input type="number" id="h-${d.id}" data-i="${i}" data-k="h" min="0" max="24" step="0.5" aria-label="${d.name} hours per day"></div>`).join('');
 const syncInputs=()=>{S.dev.forEach(d=>{$('on-'+d.id).checked=d.on;$('w-'+d.id).value=d.w;$('h-'+d.id).value=d.h;$('row-'+d.id).hidden=!shown(d);
   const b=$('src-'+d.id);b.textContent=d.src==='station'?'⚡ Power station':'Wall outlet';b.dataset.s=d.src;b.setAttribute('aria-label',d.name+' powered by '+(d.src==='station'?'power station':'wall outlet')+', click to switch')});
- $('cap').value=S.cap;$('eff').value=S.eff;$('rate').value=S.rate;$('cur').value=S.cur;
+ $('cap').value=S.cap;$('eff').value=S.eff;$('rate').value=S.rate;$('cur').value=S.cur;$('chg').checked=S.chg;$('chgW').value=S.chgW;$('chgEff').value=S.chgEff;
  [...$('comp').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.comp));
  const st=vis().filter(d=>d.src==='station').length;$('allSt').setAttribute('aria-pressed',st===vis().length);$('allW').setAttribute('aria-pressed',st===0)};
 $('list').addEventListener('click',e=>{const b=e.target.closest('.srcb');if(!b)return;const d=S.dev[b.dataset.i];d.src=d.src==='station'?'wall':'station';syncInputs();update()});
@@ -144,7 +157,8 @@ $('list').addEventListener('input',e=>{const t=e.target,d=S.dev[t.dataset.i];if(
  if(t.type==='checkbox')d.on=t.checked;else{let v=parseFloat(t.value);if(!isFinite(v)||v<0)v=0;if(t.dataset.k==='h')v=Math.min(24,v);d[t.dataset.k]=v}
  update()});
 $('comp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.comp=b.dataset.v;syncInputs();update()});
-['cap','eff','rate','cur'].forEach(k=>$(k).addEventListener('input',e=>{const v=e.target.value;S[k]=k==='cur'?v:(parseFloat(v)||0);update()}));
+$('chg').addEventListener('change',e=>{S.chg=e.target.checked;update()});
+['cap','eff','rate','cur','chgW','chgEff'].forEach(k=>$(k).addEventListener('input',e=>{const v=e.target.value;S[k]=k==='cur'?v:(parseFloat(v)||0);update()}));
 
 let calc={};
 function update(){
@@ -153,26 +167,40 @@ function update(){
  const W=sum(on,d=>d.w),Wh=sum(on,d=>d.w*d.h);
  const stW=sum(st,d=>d.w),stWh=sum(st,d=>d.w*d.h),gW=W-stW,gWh=Wh-stWh;
  const ef=Math.min(100,Math.max(1,S.eff))/100;
+ const ce=Math.min(100,Math.max(1,S.chgEff))/100,cW=Math.max(0,S.chgW||0);
+ const charging=S.chg&&cW>0,cIn=charging?cW*ce:0;
  const usable=S.cap*ef;
- const run=stW>0?usable/stW:Infinity;
+ const drain=stW/ef-cIn;
+ const run=drain>0?S.cap/drain:Infinity;
  const days=stWh>0?usable/stWh:Infinity;
- const kWhM=(gWh+stWh/ef)*30/1000;
- calc={W,Wh,stW,stWh,gW,run,days,usable};
+ const fullH=cW?S.cap/(cW*ce):Infinity;
+ const dayH=cW?(stWh/ef)/(cW*ce):Infinity;
+ const kWhM=(gWh+stWh/ef/ce)*30/1000;
+ const wallNow=gW+(charging?cW:0);
+ calc={W,Wh,stW,stWh,gW,run,days,usable,charging,cW,drain,wallNow};
+ const runTxt=stW&&drain<=0?'as long as it stays plugged in':hrs(run);
  $('kW').textContent=fmt(W)+' W';
- $('kWL').textContent=`now · ${fmt(gW)} W wall, ${fmt(stW)} W station`;
+ $('kWL').textContent=`devices now · wall pulls ${fmt(wallNow)} W${charging?' incl. charging':''}`;
  $('kDay').textContent=Wh>=1000?fmt(Wh/1000,2)+' kWh':fmt(Wh)+' Wh';
  $('kCost').textContent=S.cur+fmt(kWhM*S.rate,2);
- $('kCostL').textContent='per month · '+fmt(kWhM,1)+' kWh from the grid';
- $('kRun').textContent=stW?hrs(run):'–';
- $('kRunL').textContent=stW?`station runtime at ${fmt(stW)} W`:'nothing on the station';
+ $('kCostL').textContent='per month · '+fmt(kWhM,1)+' kWh from the grid, incl. recharging';
+ $('kRun').textContent=!stW?'–':drain<=0?'∞':hrs(run);
+ $('kRunL').textContent=!stW?'nothing on the station':drain<=0?`charger covers the ${fmt(stW)} W load`:`station runtime at ${fmt(stW)} W${charging?', net of charging':''}`;
  $('headline').textContent=!W?'Everything is off. Click a device in the room to switch it on.':
-  stW?`${on.length} of ${all.length} devices on, ${st.length} running off the power station. The ${fmt(S.cap)} Wh battery carries them for ${hrs(run)}, or ${days>=1?fmt(days,1)+' days':fmt(days*24,1)+' hours'} of their usual daily use.`
+  stW?`${on.length} of ${all.length} devices on, ${st.length} running off the power station. ${charging?'While charging at '+fmt(cW)+' W, the':'The'} ${fmt(S.cap)} Wh battery carries them ${drain<=0?runTxt:'for '+runTxt}; recharging a day of use takes ${hrs(dayH)}.`
   :`${on.length} of ${all.length} devices on, all from the wall. Move a device to the power station to see how long the battery lasts.`;
  const max=Math.max(1,...all.map(d=>d.on?d.w*d.h:0));
  $('bars').innerHTML=all.map(d=>{const v=d.on?d.w*d.h:0;return `<div><span>${d.name}<em>${d.src==='station'?'station':'wall'}</em></span><s class="${d.src}" style="width:${v/max*100}%;opacity:${d.on?1:.25}"></s><span>${fmt(v)} Wh</span></div>`}).join('');
  const soc=stWh?Math.max(0,100-stWh/usable*100):100;
  $('socBar').style.width=soc+'%';
- $('socTxt').textContent=stWh?`After one full day of use the battery would sit at about ${fmt(soc)}% (${fmt(usable)} Wh usable after inverter losses). Grid cost includes recharging it.`:`${fmt(usable)} Wh usable after inverter losses. No devices are on the station yet.`;
+ $('socTxt').textContent=stWh?`Unplugged, one full day of use would leave the battery at about ${fmt(soc)}% (${fmt(usable)} Wh usable after inverter losses).`:`${fmt(usable)} Wh usable after inverter losses. No devices are on the station yet.`;
+ $('cFull').textContent=cW?hrs(fullH):'–';
+ $('cFullL').textContent=`empty to full · ${fmt(S.cap/ce)} Wh from the wall, ${S.cur}${fmt(S.cap/ce/1000*S.rate,2)}`;
+ $('cDay').textContent=stWh&&cW?hrs(dayH):'–';
+ $('cDayL').textContent=`to put back a day of use · ${S.cur}${fmt(stWh/ef/ce/1000*S.rate,2)}/day${stWh/ef>S.cap?' · more than one full battery':''}`;
+ $('chgTxt').textContent=!charging?'Unplugged: the battery only drains. Switch on charging to see pass-through use.':
+  drain<=0?`Charging adds ${fmt(cIn)} W to the battery, more than the ${fmt(stW/ef)} W the station's load draws from it, so it keeps filling by about ${fmt(-drain)} W.`:
+  `Charging adds ${fmt(cIn)} W, but the load draws ${fmt(stW/ef)} W from the battery, so it still drains by ${fmt(drain)} W.`;
  save();scene3d&&scene3d.sync();
 }
 
@@ -351,7 +379,7 @@ function build(){
 
  // energy dots: green = from station, amber = straight from wall
  const mkDots=c=>{const m=new THREE.MeshBasicMaterial({color:c});return [...Array(6)].map(()=>{const d=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),m);sc.add(d);return d})};
- const dotsSt=mkDots(0x6fd3a0),dotsW=mkDots(0xffb347);
+ const dotsSt=mkDots(0x6fd3a0),dotsW=mkDots(0xffb347),dotsC=mkDots(0xffd36b);
 
  // lights
  const hemi=new THREE.HemisphereLight(0xfff1dc,0x6b4a33,.55);sc.add(hemi);
@@ -378,8 +406,8 @@ function build(){
  function drawPS(){const c=pcv.getContext('2d');c.fillStyle='#0d1a14';c.fillRect(0,0,256,128);
   const st=calc.stW>0,soc=calc.stWh?Math.max(0,100-calc.stWh/calc.usable*100):100;
   c.fillStyle='#6fd3a0';c.font='700 44px sans-serif';c.fillText(Math.round(st?soc:100)+'%',14,52);
-  c.font='600 20px sans-serif';c.fillStyle='#bfe9d3';c.fillText(st?'OUT '+fmt(calc.stW)+' W':'standby',14,84);
-  c.fillText(st?hrs(calc.run)+' left':'no load',14,112);
+  c.font='600 20px sans-serif';c.fillStyle='#bfe9d3';c.fillText((calc.charging?'IN '+fmt(calc.cW)+' ':'')+(st?'OUT '+fmt(calc.stW)+' W':calc.charging?'W':'standby'),14,84);
+  c.fillText(calc.charging&&calc.drain<=0?'charging':st?hrs(calc.run)+' left':'no load',14,112);
   c.strokeStyle='#6fd3a0';c.lineWidth=3;c.strokeRect(196,20,46,26);c.fillRect(242,28,5,10);
   c.fillRect(199,23,40*(st?soc:100)/100,20);ptex.needsUpdate=true}
 
@@ -419,7 +447,7 @@ function build(){
   ctl.update();
   if(!reduce&&S.dev[0].on)glows.pc.fans.forEach(f=>f.rotation.y+=.3);
   const flow=(ds,path,w)=>{const show=w>0&&!reduce;ds.forEach((d,i)=>{d.visible=show;if(show){const u=((t*.25*(.5+Math.min(w,400)/400))+i/ds.length)%1;d.position.copy(path.getPointAt(u))}})};
-  flow(dotsSt,cStrip,calc.stW);flow(dotsW,cDirect,calc.gW);
+  flow(dotsSt,cStrip,calc.stW);flow(dotsW,cDirect,calc.gW);flow(dotsC,cWall,calc.charging?calc.cW:0);
   R.render(sc,cam)})();
  scene3d={sync};
  $('hint').textContent='Click a device or the power station to switch it · drag to look around';
