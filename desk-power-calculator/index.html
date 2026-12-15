@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cozy desk power calculator</title>
-<meta name="claude:search" content="An interactive 3D desk scene with a desktop PC or laptop, monitor, lamp, speakers, router, phone charger and a portable power station plugged into a wall outlet. Click devices in the scene or use the list to switch them on, set watts and hours, choose wall outlet or power station for each device, include recharging the power station from the wall, and see total draw, daily energy, monthly cost and how long the power station would last. A home energy or wattage calculator with a cozy illustrated room.">
+<meta name="claude:search" content="An interactive 3D desk scene with a desktop PC or laptop, monitor, lamp, speakers, router, phone charger and a portable power station plugged into a wall outlet. Click devices in the scene or use the list to switch them on, set watts and hours, choose wall outlet or power station for each device, include recharging the power station from the wall, watch a live clock run the battery down or up at adjustable speed, and see total draw, daily energy, monthly cost and how long the power station would last. A home energy or wattage calculator with a cozy illustrated room.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
@@ -48,6 +48,16 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
 .bars div{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
 .bars s{display:block;height:10px;border-radius:6px;background:var(--acc);text-decoration:none}
 .bars s.station{background:var(--green)}
+.live{background:var(--bg);border-radius:16px;padding:14px;margin-bottom:6px}
+.live h2{margin:0}
+.lhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#lClock{font:700 20px/1 Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.lsoc{font-size:14px;color:var(--mute)}.lsoc b{font:700 22px Outfit,system-ui,sans-serif;color:var(--green)}
+.lsoc.low b{color:var(--acc)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.trio div{background:var(--card);border-radius:12px;padding:8px 10px}
+.trio b{display:block;font:700 18px/1.2 Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.trio span{font-size:12px;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:center;font-weight:700;cursor:pointer;margin-bottom:10px;min-height:44px}
 .bars em{display:block;font-style:normal;color:var(--mute);font-size:12px}
 .srcb{margin-top:4px;font:700 13px "Nunito Sans",sans-serif;min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--mute);cursor:pointer}
@@ -72,6 +82,28 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
       <div><b id="kCost">0</b><span id="kCostL">per month</span></div>
       <div class="ok"><b id="kRun">–</b><span id="kRunL">on the power station</span></div>
     </div>
+
+    <section class="live" aria-label="Live run">
+      <div class="lhead"><h2>Live run</h2><span id="lClock">Day 1 · 00:00:00</span></div>
+      <div class="seg" id="spd">
+        <button type="button" data-v="1">Real time</button>
+        <button type="button" data-v="60">1 min/s</button>
+        <button type="button" data-v="600">10 min/s</button>
+        <button type="button" data-v="3600">1 h/s</button>
+      </div>
+      <div class="bar"><i id="lBar" style="width:100%"></i></div>
+      <div class="lsoc"><b id="lSoc">100%</b> <span id="lState">battery</span></div>
+      <div class="trio">
+        <div><b id="lWall">0 W</b><span>wall pulling now</span></div>
+        <div><b id="lUsed">0 Wh</b><span>used by devices</span></div>
+        <div><b id="lCost">0</b><span>metered so far</span></div>
+      </div>
+      <div class="seg" style="margin-top:10px">
+        <button type="button" id="lPlay" aria-pressed="false">Pause</button>
+        <button type="button" id="lReset">Reset to full</button>
+      </div>
+      <p class="note" id="lNote" style="margin:8px 0 0"></p>
+    </section>
 
     <h2>Computer</h2>
     <div class="seg" id="comp">
@@ -208,7 +240,7 @@ function update(){
  $('chgTxt').textContent=!charging?'Unplugged: the battery only drains. Switch on charging to see pass-through use.':
   drain<=0?`Charging adds ${fmt(cIn)} W to the battery, more than the ${fmt(stW/ef)} W the station's load draws from it, so it keeps filling by about ${fmt(-drain)} W.`:
   `Charging adds ${fmt(cIn)} W, but the load draws ${fmt(stW/ef)} W from the battery, so it still drains by ${fmt(drain)} W.`;
- save();scene3d&&scene3d.sync();
+ save();scene3d&&scene3d.sync();typeof tick==='function'&&L&&tick(true);
 }
 
 /* ---------- 3D room ---------- */
@@ -411,12 +443,11 @@ function build(){
   c.fillStyle='#2b211a';c.font='600 22px sans-serif';c.fillText(fmt(calc.Wh)+' Wh / day',66,222);
   tex.needsUpdate=true}
  function drawPS(){const c=pcv.getContext('2d');c.fillStyle='#0d1a14';c.fillRect(0,0,256,128);
-  const st=calc.stW>0,soc=calc.stWh?Math.max(0,100-calc.stWh/calc.usable*100):100;
-  c.fillStyle='#6fd3a0';c.font='700 44px sans-serif';c.fillText(Math.round(st?soc:100)+'%',14,52);
+  const st=calc.stW>0,soc=L.soc*100;
+  c.fillStyle=L.empty?'#ff7a55':'#6fd3a0';c.font='700 44px sans-serif';c.fillText(L.empty?'EMPTY':Math.round(soc)+'%',14,52);
   c.font='600 20px sans-serif';c.fillStyle='#bfe9d3';c.fillText((calc.charging?'IN '+fmt(calc.cW)+' ':'')+(st?'OUT '+fmt(calc.stW)+' W':calc.charging?'W':'standby'),14,84);
-  c.fillText(calc.charging&&calc.drain<=0?'charging':st?hrs(calc.run)+' left':'no load',14,112);
-  c.strokeStyle='#6fd3a0';c.lineWidth=3;c.strokeRect(196,20,46,26);c.fillRect(242,28,5,10);
-  c.fillRect(199,23,40*(st?soc:100)/100,20);ptex.needsUpdate=true}
+  c.fillText(L.msg||'',14,112);
+  c.strokeStyle='#6fd3a0';c.lineWidth=3;c.strokeRect(196,20,46,26);c.fillRect(242,28,5,10);c.fillRect(199,23,40*L.soc,20);ptex.needsUpdate=true}
 
  const sync=()=>{const on=Object.fromEntries(S.dev.map(d=>[d.id,live(d)]));
   if(lastComp&&lastComp!==S.comp)go(S.comp,matchMedia('(prefers-reduced-motion: reduce)').matches);lastComp=S.comp;
@@ -454,12 +485,54 @@ function build(){
   ctl.update();
   if(!reduce&&S.dev[0].on)glows.pc.fans.forEach(f=>f.rotation.y+=.3);
   const flow=(ds,path,w)=>{const show=w>0&&!reduce;ds.forEach((d,i)=>{d.visible=show;if(show){const u=((t*.25*(.5+Math.min(w,400)/400))+i/ds.length)%1;d.position.copy(path.getPointAt(u))}})};
-  flow(dotsSt,cStrip,calc.stW);flow(dotsW,cDirect,calc.gW);flow(dotsC,cWall,calc.charging?calc.cW:0);
+  flow(dotsSt,cStrip,L.empty?0:calc.stW);flow(dotsW,cDirect,calc.gW);flow(dotsC,cWall,L.chg);
   R.render(sc,cam)})();
- scene3d={sync};
+ scene3d={sync,ps:drawPS};
  $('hint').textContent='Click a device or the power station to switch it · drag to look around';
 }
+/* ---------- live run ---------- */
+const L={t:0,soc:1,used:0,grid:0,play:true,spd:60,last:performance.now(),empty:false,chg:0,msg:''};
+const clk=t=>{const d=Math.floor(t/86400),r=t%86400,p=n=>String(Math.floor(n)).padStart(2,'0');return `Day ${d+1} · ${p(r/3600)}:${p(r%3600/60)}:${p(r%60)}`};
+const syncLive=()=>{[...$('spd').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===L.spd));$('lPlay').textContent=L.play?'Pause':'Play';$('lPlay').setAttribute('aria-pressed',!L.play)};
+$('spd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;L.spd=+b.dataset.v;syncLive()});
+$('lPlay').onclick=()=>{L.play=!L.play;syncLive()};
+$('lReset').onclick=()=>{Object.assign(L,{t:0,soc:1,used:0,grid:0,empty:false});tick(true)};
+let psT=0;
+function tick(force){
+ const now=performance.now(),dt=L.play?Math.min(1,(now-L.last)/1000):0;L.last=now;
+ const dh=dt*L.spd/3600;
+ const ef=Math.min(100,Math.max(1,S.eff))/100,ce=Math.min(100,Math.max(1,S.chgEff))/100;
+ const load=calc.stW/ef;
+ let cin=0,draw=0;
+ if(calc.charging){if(L.soc<1){cin=calc.cW*ce;draw=calc.cW}else{cin=Math.min(calc.cW*ce,load);draw=cin/ce}}
+ L.empty=L.soc<=0&&load>cin;
+ const out=L.empty?cin:load,net=cin-out,stOut=out*ef;
+ L.soc=Math.min(1,Math.max(0,L.soc+net*dh/S.cap));
+ L.chg=draw;
+ const wall=calc.gW+draw;
+ L.used+=(calc.gW+stOut)*dh;L.grid+=wall*dh;L.t+=dt*L.spd;
+ const pct=L.soc*100;
+ let state,left='';
+ if(L.empty){state='empty: station devices are off';L.msg='no output'}
+ else if(net<-.01){const h=L.soc*S.cap/-net;state='draining at '+fmt(-net)+' W';left=hrs(h);L.msg=hrs(h)+' left'}
+ else if(net>.01&&L.soc<1){const h=(1-L.soc)*S.cap/net;state='charging at '+fmt(net)+' W';left='full in '+hrs(h);L.msg='full in '+hrs(h)}
+ else if(calc.charging&&L.soc>=1){state='full, passing power through';L.msg='full'}
+ else{state=calc.stW?'holding':'idle';L.msg=calc.stW?'':'no load'}
+ $('lClock').textContent=clk(L.t);
+ $('lBar').style.width=pct+'%';$('lBar').style.background=pct<20?'var(--acc)':'';
+ $('lSoc').textContent=(pct>0&&pct<1?pct.toFixed(1):Math.round(pct))+'%';
+ $('lSoc').parentNode.classList.toggle('low',pct<20);
+ $('lState').textContent='battery · '+state;
+ $('lWall').textContent=fmt(wall)+' W';
+ $('lUsed').textContent=L.used>=1000?fmt(L.used/1000,2)+' kWh':fmt(L.used,L.used<10?1:0)+' Wh';
+ $('lCost').textContent=S.cur+fmt(L.grid/1000*S.rate,L.grid<1000?3:2);
+ $('lNote').textContent=calc.charging?'Metered cost counts what the wall delivers now, including the charger.':'Station power is not metered until you recharge it, so wall cost grows only for wall devices.';
+ if(calc.stW){$('kRun').textContent=L.empty?'0h 00m':net>=-.01?'∞':left;$('kRunL').textContent=L.empty?'battery empty':net>=-.01?'battery not draining':`left at ${fmt(pct)}% · ${fmt(calc.stW)} W load`}
+ if(scene3d&&(force||now-psT>500)){psT=now;scene3d.ps()}
+}
+syncLive();
 syncInputs();update();
+setInterval(tick,200);
 try{build()}catch(e){$('hint').textContent='3D view could not load; the calculator still works.'}
 update();
 }
