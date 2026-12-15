@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cozy desk power calculator</title>
+<meta name="claude:search" content="An interactive 3D desk scene with a desktop PC or laptop, monitor, lamp, speakers, router, phone charger and a portable power station plugged into a wall outlet. Click devices in the scene or use the list to switch them on, set watts and hours, choose wall outlet or power station for each device, and see total draw, daily energy, monthly cost and how long the power station would last. A home energy or wattage calculator with a cozy illustrated room.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6eee3,#17130f);--card:light-dark(#fffaf3,#221c17);--ink:light-dark(#2b211a,#f3e8da);--mute:light-dark(#7a6656,#b5a291);--line:light-dark(#e6d6c3,#3a2f26);--acc:light-dark(#d9482b,#ff7a55);--green:light-dark(#2f6b4f,#6fd3a0);--field:light-dark(#fff,#2b241e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);min-height:100%}
+#stage{position:relative;min-height:420px}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:14px;background:color-mix(in srgb,var(--card) 85%,transparent);padding:6px 12px;border-radius:99px;font-size:13px;color:var(--mute);pointer-events:none}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 10px;border-radius:8px;transform:translate(-50%,-140%);white-space:nowrap}
+aside{background:var(--card);border-left:1px solid var(--line);padding-block:24px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));overflow:auto}
+h1{font:700 32px/1.05 Outfit,system-ui,sans-serif;margin:0 0 6px}
+p.sub{margin:0 0 18px;color:var(--mute)}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.big div{background:var(--bg);border-radius:14px;padding:12px 14px}
+.big b{display:block;font:700 28px/1.1 Outfit,system-ui,sans-serif}
+.big span{font-size:13px;color:var(--mute)}
+.big .hot b{color:var(--acc)}.big .ok b{color:var(--green)}
+h2{font:600 18px/1.2 Outfit,system-ui,sans-serif;margin:18px 0 8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 78px 70px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.row.head{font-size:13px;color:var(--mute);border:0;padding-bottom:0}
+.row label{font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+.row label small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px}
+.sw{appearance:none;width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px #0004}
+.sw:checked{background:var(--acc)}.sw:checked::after{left:21px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:700 14px "Nunito Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid2 label{font-size:13px;color:var(--mute)}
+.bar{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;background:var(--green);transition:width .3s}
+.bars div{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.bars s{display:block;height:10px;border-radius:6px;background:var(--acc);text-decoration:none}
+.bars s.station{background:var(--green)}
+.bars em{display:block;font-style:normal;color:var(--mute);font-size:12px}
+.srcb{margin-top:4px;font:700 13px "Nunito Sans",sans-serif;min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--mute);cursor:pointer}
+.srcb[data-s=station]{background:color-mix(in srgb,var(--green) 16%,var(--field));border-color:var(--green);color:var(--green)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{height:52vh;min-height:340px}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:420px){.row{grid-template-columns:44px minmax(0,1fr) 68px 60px;gap:6px}}
+@media(prefers-reduced-motion:reduce){.sw,.sw::after,.bar i{transition:none}}
+</style>
+
+</head>
+<body>
+<main>
+  <div id="stage"><div id="tip" hidden></div><div id="hint">Click a device to switch it · drag to look around</div></div>
+  <aside>
+    <h1>Desk power calculator</h1>
+    <p class="sub" id="headline">Loading the room…</p>
+    <div class="big">
+      <div class="hot"><b id="kW">0 W</b><span id="kWL">drawing right now</span></div>
+      <div><b id="kDay">0 Wh</b><span>per day</span></div>
+      <div><b id="kCost">0</b><span id="kCostL">per month</span></div>
+      <div class="ok"><b id="kRun">–</b><span id="kRunL">on the power station</span></div>
+    </div>
+
+    <h2>Computer</h2>
+    <div class="seg" id="comp">
+      <button type="button" data-v="desktop" aria-pressed="true">Desktop PC</button>
+      <button type="button" data-v="laptop" aria-pressed="false">Laptop</button>
+    </div>
+
+    <h2>Devices</h2>
+    <div class="seg" style="margin-bottom:8px">
+      <button type="button" id="allW" aria-pressed="false">All on wall</button>
+      <button type="button" id="allSt" aria-pressed="false">All on station</button>
+    </div>
+    <div class="row head"><span>On</span><span>Device</span><span>Watts</span><span>Hrs/day</span></div>
+    <div id="list"></div>
+
+    <h2>Daily energy by device</h2>
+    <div class="bars" id="bars"></div>
+
+    <h2>Power station &amp; tariff</h2>
+    <div class="grid2">
+      <div><label for="cap">Battery capacity</label>
+        <select id="cap"><option value="256">256 Wh</option><option value="512">512 Wh</option><option value="1024" selected>1,024 Wh</option><option value="2048">2,048 Wh</option><option value="3600">3,600 Wh</option></select></div>
+      <div><label for="eff">Inverter efficiency %</label><input id="eff" type="number" min="50" max="100" value="85"></div>
+      <div><label for="rate">Price per kWh</label><input id="rate" type="number" min="0" step="0.01" value="0.15"></div>
+      <div><label for="cur">Currency symbol</label><input id="cur" type="text" value="$" maxlength="4" style="width:100%;font:16px 'Nunito Sans';padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px"></div>
+    </div>
+    <div class="bar"><i id="socBar" style="width:100%"></i></div>
+    <div class="note" id="socTxt"></div>
+    <p class="note">Wattages are typical sample figures; check the label or a plug-in meter for your own gear. Month = 30 days.</p>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const DEF=[
+ {id:'pc',name:'Desktop PC',note:'tower under desk',w:220,h:6,on:true,src:'station'},
+ {id:'lap',name:'Laptop',note:'charger, on desk',w:65,h:6,on:true,src:'station'},
+ {id:'mon',name:'Monitor',note:'27-inch',w:35,h:6,on:true,src:'station'},
+ {id:'lamp',name:'Desk lamp',note:'LED bulb',w:9,h:4,on:true,src:'wall'},
+ {id:'spk',name:'Speakers',note:'pair',w:12,h:3,on:false,src:'wall'},
+ {id:'phone',name:'Phone charger',note:'wireless pad',w:15,h:2,on:true,src:'wall'},
+ {id:'router',name:'Wi-Fi router',note:'always on',w:10,h:24,on:true,src:'station'},
+ {id:'kb',name:'Keyboard & mouse',note:'RGB, USB',w:4,h:6,on:true,src:'station'}
+];
+let S={dev:DEF.map(d=>({...d})),comp:'desktop',cap:1024,eff:85,rate:0.15,cur:'$'};
+try{const s=JSON.parse(localStorage.getItem('deskpower2')||'null');if(s&&s.dev&&s.dev.length===DEF.length)S={...S,...s};}catch(e){}
+const save=()=>{try{localStorage.setItem('deskpower2',JSON.stringify(S))}catch(e){}};
+const shown=d=>d.id==='pc'?S.comp==='desktop':d.id==='lap'?S.comp==='laptop':true;
+const vis=()=>S.dev.filter(shown);
+const $=id=>document.getElementById(id);
+const fmt=(n,d=0)=>n.toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d});
+const hrs=h=>{if(!isFinite(h))return '∞';if(h>=48)return fmt(h/24,1)+' days';const H=Math.floor(h),M=Math.round((h-H)*60);return H+'h '+String(M).padStart(2,'0')+'m'};
+
+/* ---------- panel ---------- */
+$('list').innerHTML=S.dev.map((d,i)=>`<div class="row" id="row-${d.id}">
+ <input class="sw" type="checkbox" id="on-${d.id}" data-i="${i}" aria-label="${d.name} on">
+ <div><label for="on-${d.id}">${d.name}<small>${d.note}</small></label>
+ <button class="srcb" type="button" id="src-${d.id}" data-i="${i}" title="Switch power source"></button></div>
+ <input type="number" id="w-${d.id}" data-i="${i}" data-k="w" min="0" step="1" aria-label="${d.name} watts">
+ <input type="number" id="h-${d.id}" data-i="${i}" data-k="h" min="0" max="24" step="0.5" aria-label="${d.name} hours per day"></div>`).join('');
+const syncInputs=()=>{S.dev.forEach(d=>{$('on-'+d.id).checked=d.on;$('w-'+d.id).value=d.w;$('h-'+d.id).value=d.h;$('row-'+d.id).hidden=!shown(d);
+  const b=$('src-'+d.id);b.textContent=d.src==='station'?'⚡ Power station':'Wall outlet';b.dataset.s=d.src;b.setAttribute('aria-label',d.name+' powered by '+(d.src==='station'?'power station':'wall outlet')+', click to switch')});
+ $('cap').value=S.cap;$('eff').value=S.eff;$('rate').value=S.rate;$('cur').value=S.cur;
+ [...$('comp').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.comp));
+ const st=vis().filter(d=>d.src==='station').length;$('allSt').setAttribute('aria-pressed',st===vis().length);$('allW').setAttribute('aria-pressed',st===0)};
+$('list').addEventListener('click',e=>{const b=e.target.closest('.srcb');if(!b)return;const d=S.dev[b.dataset.i];d.src=d.src==='station'?'wall':'station';syncInputs();update()});
+$('allSt').onclick=()=>{vis().forEach(d=>d.src='station');syncInputs();update()};
+$('allW').onclick=()=>{vis().forEach(d=>d.src='wall');syncInputs();update()};
+$('list').addEventListener('input',e=>{const t=e.target,d=S.dev[t.dataset.i];if(!d)return;
+ if(t.type==='checkbox')d.on=t.checked;else{let v=parseFloat(t.value);if(!isFinite(v)||v<0)v=0;if(t.dataset.k==='h')v=Math.min(24,v);d[t.dataset.k]=v}
+ update()});
+$('comp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.comp=b.dataset.v;syncInputs();update()});
+['cap','eff','rate','cur'].forEach(k=>$(k).addEventListener('input',e=>{const v=e.target.value;S[k]=k==='cur'?v:(parseFloat(v)||0);update()}));
+
+let calc={};
+function update(){
+ const all=vis(),on=all.filter(d=>d.on),st=on.filter(d=>d.src==='station');
+ const sum=(a,f)=>a.reduce((s,d)=>s+f(d),0);
+ const W=sum(on,d=>d.w),Wh=sum(on,d=>d.w*d.h);
+ const stW=sum(st,d=>d.w),stWh=sum(st,d=>d.w*d.h),gW=W-stW,gWh=Wh-stWh;
+ const ef=Math.min(100,Math.max(1,S.eff))/100;
+ const usable=S.cap*ef;
+ const run=stW>0?usable/stW:Infinity;
+ const days=stWh>0?usable/stWh:Infinity;
+ const kWhM=(gWh+stWh/ef)*30/1000;
+ calc={W,Wh,stW,stWh,gW,run,days,usable};
+ $('kW').textContent=fmt(W)+' W';
+ $('kWL').textContent=`now · ${fmt(gW)} W wall, ${fmt(stW)} W station`;
+ $('kDay').textContent=Wh>=1000?fmt(Wh/1000,2)+' kWh':fmt(Wh)+' Wh';
+ $('kCost').textContent=S.cur+fmt(kWhM*S.rate,2);
+ $('kCostL').textContent='per month · '+fmt(kWhM,1)+' kWh from the grid';
+ $('kRun').textContent=stW?hrs(run):'–';
+ $('kRunL').textContent=stW?`station runtime at ${fmt(stW)} W`:'nothing on the station';
+ $('headline').textContent=!W?'Everything is off. Click a device in the room to switch it on.':
+  stW?`${on.length} of ${all.length} devices on, ${st.length} running off the power station. The ${fmt(S.cap)} Wh battery carries them for ${hrs(run)}, or ${days>=1?fmt(days,1)+' days':fmt(days*24,1)+' hours'} of their usual daily use.`
+  :`${on.length} of ${all.length} devices on, all from the wall. Move a device to the power station to see how long the battery lasts.`;
+ const max=Math.max(1,...all.map(d=>d.on?d.w*d.h:0));
+ $('bars').innerHTML=all.map(d=>{const v=d.on?d.w*d.h:0;return `<div><span>${d.name}<em>${d.src==='station'?'station':'wall'}</em></span><s class="${d.src}" style="width:${v/max*100}%;opacity:${d.on?1:.25}"></s><span>${fmt(v)} Wh</span></div>`}).join('');
+ const soc=stWh?Math.max(0,100-stWh/usable*100):100;
+ $('socBar').style.width=soc+'%';
+ $('socTxt').textContent=stWh?`After one full day of use the battery would sit at about ${fmt(soc)}% (${fmt(usable)} Wh usable after inverter losses). Grid cost includes recharging it.`:`${fmt(usable)} Wh usable after inverter losses. No devices are on the station yet.`;
+ save();scene3d&&scene3d.sync();
+}
+
+/* ---------- 3D room ---------- */
+let scene3d=null;
+function build(){
+ if(!window.THREE){$('hint').textContent='3D view could not load; the calculator still works.';return}
+ const stage=$('stage');
+ const R=new THREE.WebGLRenderer({antialias:true});
+ R.setPixelRatio(Math.min(2,devicePixelRatio));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+ R.outputEncoding=THREE.sRGBEncoding;
+ stage.prepend(R.domElement);
+ const sc=new THREE.Scene();
+ const cam=new THREE.PerspectiveCamera(40,1,0.05,50);
+ cam.position.set(2.5,1.55,3.5);
+ const ctl=new THREE.OrbitControls(cam,R.domElement);
+ ctl.target.set(0.25,0.5,-0.15);ctl.enableDamping=true;ctl.minDistance=1.4;ctl.maxDistance=5;ctl.maxPolarAngle=1.5;ctl.minAzimuthAngle=-0.9;ctl.maxAzimuthAngle=1.2;ctl.enablePan=false;
+
+ const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.75,...o});
+ const box=(w,h,d,m,x,y,z,p=sc)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;p.add(b);return b};
+ const cyl=(r1,r2,h,m,x,y,z,p=sc,s=24)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,s),m);c.position.set(x,y,z);c.castShadow=c.receiveShadow=true;p.add(c);return c};
+
+ // room
+ const wallM=M(0xe9d3b8),floorM=M(0xb07a4f,{roughness:.6});
+ const floor=box(6,.02,6,floorM,0,-.01,0.8);
+ for(let i=-6;i<=6;i++)box(.005,.021,6,M(0x8f5f3b),i*0.25,-.0,0.8);
+ box(6,3,.04,wallM,0,1.5,-.62);
+ box(.04,3,6,M(0xe2c9ab),-1.6,1.5,0.8);
+ box(6,.1,.03,M(0xf5ead9),0,.05,-.59);
+ // rug
+ const rug=cyl(1.1,1.1,.012,M(0x5d8a72,{roughness:1}),0.1,.006,.45,sc,48);rug.scale.z=.65;
+ cyl(.9,.9,.014,M(0xd8b56a,{roughness:1}),0.1,.007,.45,sc,48).scale.z=.65;
+ cyl(.75,.75,.016,M(0x5d8a72,{roughness:1}),0.1,.008,.45,sc,48).scale.z=.65;
+ // window glow on side wall
+ const winM=new THREE.MeshBasicMaterial({color:0xffe2b0});
+ const win=box(.01,.8,.9,winM,-1.575,1.75,0.4);win.castShadow=false;
+ box(.03,.04,.95,M(0xfaf3e8),-1.56,1.75,0.4);box(.03,.84,.04,M(0xfaf3e8),-1.56,1.75,0.4);
+ // framed picture
+ box(.5,.36,.02,M(0xfaf3e8),-.35,1.65,-.6);
+ const art=box(.44,.3,.01,M(0x5d8a72),-.35,1.65,-.588);
+ box(.18,.12,.012,M(0xd9482b),-.4,1.6,-.582);box(.2,.05,.012,M(0xd8b56a),-.27,1.7,-.582);
+ // shelf + books
+ box(.6,.03,.18,M(0x8a5a3b),.55,1.55,-.52);
+ [[0x2f6b4f,.06],[0xd9482b,.05],[0xd8b56a,.07],[0x3d4f6b,.05]].forEach(([c,w],i)=>box(w,.2+i%2*.03,.14,M(c),.33+i*.075,1.67+i%2*.015,-.52));
+ const pot=cyl(.05,.04,.08,M(0xc9805f),.72,1.61,-.52);
+ for(let i=0;i<7;i++){const l=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),M(0x4c8b5e));l.scale.set(1,.4,1.6);l.position.set(.72+Math.cos(i)*.04,1.66+i*.012,-.52+Math.sin(i)*.04);l.rotation.y=i;l.rotation.z=.6;sc.add(l)}
+
+ // desk
+ const wood=M(0x9a643f,{roughness:.55}),woodD=M(0x7a4c2e);
+ box(1.7,.05,.8,wood,0,.75,-.18);
+ [[-.8,-.53],[.8,-.53],[-.8,.17],[.8,.17]].forEach(([x,z])=>box(.05,.73,.05,woodD,x,.365,z));
+ box(1.6,.06,.03,woodD,0,.69,.2);
+ const TOP=.775;
+ // desk mat
+ box(.9,.005,.38,M(0x3b3532,{roughness:1}),.02,TOP+.003,-.02);
+
+ const devG={};const clickables=[];
+ const reg=(id,g)=>{devG[id]=g;g.traverse(o=>{if(o.isMesh){o.userData.dev=id;clickables.push(o)}});sc.add(g)};
+ const glows={};
+
+ // monitor
+ {const g=new THREE.Group();const dark=M(0x26221f,{roughness:.4});
+  box(.22,.012,.14,dark,0,TOP+.006,-.36,g);box(.04,.26,.03,dark,0,TOP+.13,-.38,g);
+  box(.72,.42,.03,dark,0,TOP+.33,-.35,g);
+  const cv=document.createElement('canvas');cv.width=512;cv.height=300;
+  const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(.68,.38),new THREE.MeshBasicMaterial({map:tex}));
+  scr.position.set(0,TOP+.335,-.3345);g.add(scr);
+  glows.mon={cv,tex,mesh:scr};reg('mon',g)}
+ // PC tower under desk
+ {const g=new THREE.Group();
+  box(.22,.46,.46,M(0x2b2a2e,{roughness:.35,metalness:.3}),-.58,.235,-.2,g);
+  const glass=box(.005,.38,.36,M(0x111111,{roughness:.1,metalness:.5,transparent:true,opacity:.8}),-.468,.24,-.2,g);
+  const fanM=new THREE.MeshStandardMaterial({color:0x222222,emissive:0xff5a3c,emissiveIntensity:0});
+  const fans=[];[.34,.16].forEach(y=>{const f=cyl(.07,.07,.01,fanM,-.47,y,-.24,g);f.rotation.z=Math.PI/2;fans.push(f)});
+  const led=box(.005,.01,.3,new THREE.MeshStandardMaterial({color:0x111111,emissive:0x5fe0ff,emissiveIntensity:0}),-.47,.45,-.2,g);
+  const pl=new THREE.PointLight(0xff7a55,0,.8);pl.position.set(-.4,.25,-.2);g.add(pl);
+  box(.01,.03,.03,M(0x111111),-.58,.42,.035,g);
+  glows.pc={mats:[fanM,led.material],light:pl,fans};reg('pc',g)}
+ // laptop (open, on desk left)
+ {const g=new THREE.Group();g.position.set(-.53,TOP,-.1);g.rotation.y=.35;
+  const al=M(0xb9bcc2,{roughness:.35,metalness:.5});
+  box(.32,.014,.22,al,0,.007,0,g);
+  box(.28,.002,.1,M(0x2b2a2e),0,.015,-.03,g);
+  box(.09,.002,.05,M(0xa3a6ac),0,.015,.065,g);
+  const lid=new THREE.Group();lid.position.set(0,.014,-.11);lid.rotation.x=-.25;g.add(lid);
+  box(.32,.21,.01,al,0,.105,-.005,lid);
+  const lsM=new THREE.MeshStandardMaterial({color:0x111214,emissive:0x8fd3ff,emissiveIntensity:0,roughness:.3});
+  box(.29,.18,.002,lsM,0,.105,.001,lid);
+  glows.lap={mats:[lsM]};reg('lap',g)}
+ // keyboard + mouse
+ {const g=new THREE.Group();
+  const kbBody=box(.44,.02,.14,M(0x2b2a2e),-.03,TOP+.015,.02,g);
+  const keyM=new THREE.MeshStandardMaterial({color:0xece4d8,emissive:0xff8a5c,emissiveIntensity:0,roughness:.6});
+  for(let r=0;r<4;r++)for(let c=0;c<14;c++)box(.024,.01,.024,keyM,-.03-.2+c*.03+.005,TOP+.03,-.03+r*.03,g).castShadow=false;
+  const ms=new THREE.Mesh(new THREE.SphereGeometry(.03,16,12),keyM);ms.scale.set(1,.5,1.5);ms.position.set(.3,TOP+.012,.04);g.add(ms);
+  glows.kb={mats:[keyM]};reg('kb',g)}
+ // speakers
+ {const g=new THREE.Group();const sm=M(0x6b4a33,{roughness:.5});
+  const coneM=new THREE.MeshStandardMaterial({color:0x222222,emissive:0x6fd3a0,emissiveIntensity:0});
+  [-.5,.48].forEach(x=>{box(.12,.2,.12,sm,x,TOP+.1,-.33,g);const c=cyl(.035,.035,.01,coneM,x,TOP+.08,-.268,g);c.rotation.x=Math.PI/2;const t=cyl(.015,.015,.01,coneM,x,TOP+.16,-.268,g);t.rotation.x=Math.PI/2});
+  glows.spk={mats:[coneM]};reg('spk',g)}
+ // lamp
+ {const g=new THREE.Group();const lm=M(0x2f6b4f,{roughness:.4,metalness:.2});
+  cyl(.07,.08,.02,lm,.68,TOP+.01,-.25,g);
+  const a1=cyl(.01,.01,.36,lm,.68,TOP+.18,-.25,g);a1.rotation.z=-.25;
+  const a2=cyl(.01,.01,.28,lm,.6,TOP+.4,-.16,g);a2.rotation.z=1.0;a2.rotation.y=.6;
+  const head=new THREE.Mesh(new THREE.ConeGeometry(.08,.12,24,1,true),new THREE.MeshStandardMaterial({color:0x2f6b4f,side:THREE.DoubleSide,roughness:.4}));
+  head.position.set(.5,TOP+.42,-.08);head.rotation.z=.5;head.castShadow=true;g.add(head);
+  const bulbM=new THREE.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd890,emissiveIntensity:0});
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.03,12,10),bulbM);bulb.position.set(.48,TOP+.38,-.08);g.add(bulb);
+  const sl=new THREE.SpotLight(0xffc98a,0,3,.9,.6,1.2);sl.position.set(.48,TOP+.38,-.08);sl.target.position.set(.25,TOP,0);sl.castShadow=true;sl.shadow.mapSize.set(1024,1024);sl.shadow.bias=-.002;g.add(sl,sl.target);
+  glows.lamp={mats:[bulbM],light:sl};reg('lamp',g)}
+ // phone on wireless pad
+ {const g=new THREE.Group();
+  const padM=new THREE.MeshStandardMaterial({color:0xe9e2d8,emissive:0x6fd3a0,emissiveIntensity:0});
+  cyl(.07,.07,.012,padM,.6,TOP+.006,.05,g,32);
+  const ph=box(.075,.008,.15,M(0x1d1d22,{roughness:.2,metalness:.4}),.6,TOP+.016,.05,g);ph.rotation.y=-.3;
+  const phS=new THREE.MeshStandardMaterial({color:0x111111,emissive:0x8fd3ff,emissiveIntensity:0});
+  const s=box(.065,.002,.135,phS,.6,TOP+.021,.05,g);s.rotation.y=-.3;
+  glows.phone={mats:[padM,phS]};reg('phone',g)}
+ // router on shelf-ish (desk back left)
+ {const g=new THREE.Group();
+  box(.2,.035,.13,M(0xf2ece4,{roughness:.4}),-.7,TOP+.02,-.4,g);
+  [-.06,.06].forEach(dx=>{const a=cyl(.006,.006,.16,M(0x333333),-.7+dx,TOP+.11,-.46,g);a.rotation.z=dx*2});
+  const ledM=new THREE.MeshStandardMaterial({color:0x222222,emissive:0x6fd3a0,emissiveIntensity:0});
+  for(let i=0;i<4;i++)box(.008,.006,.004,ledM,-.76+i*.03,TOP+.028,-.334,g);
+  glows.router={mats:[ledM]};reg('router',g)}
+ // decor: mug + plant
+ cyl(.035,.032,.09,M(0xd9482b,{roughness:.4}),-.35,TOP+.045,.12);
+ const hdl=new THREE.Mesh(new THREE.TorusGeometry(.022,.007,8,16),M(0xd9482b));hdl.position.set(-.31,TOP+.05,.12);sc.add(hdl);
+ cyl(.03,.03,.002,M(0x4a2c1c),-.35,TOP+.088,.12);
+ cyl(.05,.04,.08,M(0xf5ead9),-.7,TOP+.04,.08);
+ for(let i=0;i<9;i++){const l=new THREE.Mesh(new THREE.SphereGeometry(.04,8,6),M(0x4c8b5e));l.scale.set(.5,1.4,.25);l.position.set(-.7+Math.cos(i*.7)*.025,TOP+.12+i%3*.02,.08+Math.sin(i*.7)*.025);l.rotation.set(Math.sin(i)*.5,i*.7,Math.cos(i)*.5);l.castShadow=true;sc.add(l)}
+ // notebook
+ const nb=box(.16,.012,.22,M(0xd8b56a),-.55,TOP+.006,.02);nb.rotation.y=.2;
+
+ // power strip on desk-floor
+ const strip=box(.36,.035,.07,M(0xf2ece4,{roughness:.5}),-.15,.02,-.45);
+ const stripLed=new THREE.MeshStandardMaterial({color:0x330000,emissive:0xff5a3c,emissiveIntensity:1});
+ box(.02,.01,.02,stripLed,.0,.04,-.45);
+ for(let i=0;i<5;i++)box(.035,.005,.035,M(0xd8d0c5),-.29+i*.055,.039,-.45);
+
+ // wall outlet + plug
+ box(.09,.13,.012,M(0xfaf6f0,{roughness:.4}),1.05,.32,-.595);
+ box(.035,.045,.03,M(0xf2ece4),1.05,.34,-.578);
+ box(.035,.045,.03,M(0xf2ece4),1.05,.28,-.578);
+
+ // power station
+ const ps=new THREE.Group();ps.position.set(1.05,0,-.1);sc.add(ps);
+ box(.42,.3,.27,M(0x3a3f45,{roughness:.5,metalness:.2}),0,.16,0,ps);
+ box(.44,.02,.29,M(0xd9482b,{roughness:.5}),0,.01,0,ps);
+ box(.3,.03,.05,M(0x2a2e33),0,.33,0,ps);box(.03,.06,.05,M(0x2a2e33),-.14,.3,0,ps);box(.03,.06,.05,M(0x2a2e33),.14,.3,0,ps);
+ const pcv=document.createElement('canvas');pcv.width=256;pcv.height=128;
+ const ptex=new THREE.CanvasTexture(pcv);ptex.encoding=THREE.sRGBEncoding;
+ const disp=new THREE.Mesh(new THREE.PlaneGeometry(.17,.085),new THREE.MeshBasicMaterial({map:ptex}));disp.position.set(-.08,.2,.1351);ps.add(disp);
+ [[.06,.2],[.13,.2],[.06,.1],[.13,.1]].forEach(([x,y])=>{box(.045,.05,.008,M(0x22262a),x,y,.136,ps)});
+ const psLedM=new THREE.MeshStandardMaterial({color:0x111111,emissive:0x6fd3a0,emissiveIntensity:1});
+ box(.04,.012,.006,psLedM,-.13,.09,.138,ps);
+ clickables.push(...ps.children);ps.children.forEach(c=>c.userData.ps=1);
+
+ // cables
+ const cableM=M(0x2b2a2e,{roughness:.6}), cableW=M(0xf0e8dc,{roughness:.6});
+ const tube=(pts,m)=>{const c=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));const t=new THREE.Mesh(new THREE.TubeGeometry(c,64,.009,8),m);t.castShadow=true;sc.add(t);return c};
+ const cWall=tube([[1.05,.28,-.56],[1.05,.2,-.5],[1.0,.03,-.4],[.95,.02,-.25],[.9,.06,-.1],[.84,.12,-.05]],cableW);
+ const cStrip=tube([[.84,.08,.02],[.7,.015,.15],[.3,.012,.1],[.1,.012,-.25],[.03,.02,-.45]],cableM);
+ const cDirect=tube([[1.05,.34,-.56],[1.0,.2,-.55],[.8,.012,-.55],[.3,.012,-.55],[.03,.02,-.45]],cableW);
+ // plug heads
+ box(.05,.06,.04,M(0xf0e8dc),1.05,.28,-.555);box(.05,.06,.04,M(0xf0e8dc),1.05,.34,-.555);
+ tube([[-.27,.03,-.45],[-.35,.1,-.4],[-.47,.2,-.3]],cableM);
+ tube([[-.21,.03,-.45],[-.1,.3,-.5],[0,.6,-.5],[0,.75,-.42]],cableM);
+ tube([[-.12,.03,-.45],[.4,.3,-.52],[.65,.6,-.4],[.68,.77,-.28]],cableM);
+
+ // energy dots: green = from station, amber = straight from wall
+ const mkDots=c=>{const m=new THREE.MeshBasicMaterial({color:c});return [...Array(6)].map(()=>{const d=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),m);sc.add(d);return d})};
+ const dotsSt=mkDots(0x6fd3a0),dotsW=mkDots(0xffb347);
+
+ // lights
+ const hemi=new THREE.HemisphereLight(0xfff1dc,0x6b4a33,.55);sc.add(hemi);
+ const sun=new THREE.DirectionalLight(0xffd9a8,.9);sun.position.set(-3,3,1.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+ Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});sun.shadow.bias=-.0008;sc.add(sun);
+ const fill=new THREE.PointLight(0xffc48a,.25,6);fill.position.set(1.5,2,2);sc.add(fill);
+
+ const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+ function theme(){const d=isDark();
+  sc.background=new THREE.Color(d?0x15110d:0xf6eee3);sc.fog=new THREE.Fog(sc.background,5,9);
+  hemi.intensity=d?.18:.55;sun.intensity=d?.12:.9;sun.color.set(d?0x8fa6ff:0xffd9a8);
+  winM.color.set(d?0x26355a:0xffe2b0);wallM.color.set(d?0xbfa58a:0xe9d3b8);fill.intensity=d?.12:.25;}
+ theme();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
+ new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+ function drawMon(on){const {cv,tex}=glows.mon,c=cv.getContext('2d');
+  if(!on){c.fillStyle='#0b0b0c';c.fillRect(0,0,512,300);tex.needsUpdate=true;return}
+  const g=c.createLinearGradient(0,0,512,300);g.addColorStop(0,'#2f6b4f');g.addColorStop(1,'#d8b56a');c.fillStyle=g;c.fillRect(0,0,512,300);
+  c.fillStyle='rgba(255,250,243,.92)';c.beginPath();c.roundRect?c.roundRect(40,40,432,220,18):c.rect(40,40,432,220);c.fill();
+  c.fillStyle='#7a6656';c.font='600 22px sans-serif';c.fillText('Desk power',66,82);
+  c.fillStyle='#d9482b';c.font='700 78px sans-serif';c.fillText(fmt(calc.W)+' W',62,170);
+  c.fillStyle='#2b211a';c.font='600 22px sans-serif';c.fillText(fmt(calc.Wh)+' Wh / day',66,222);
+  tex.needsUpdate=true}
+ function drawPS(){const c=pcv.getContext('2d');c.fillStyle='#0d1a14';c.fillRect(0,0,256,128);
+  const st=calc.stW>0,soc=calc.stWh?Math.max(0,100-calc.stWh/calc.usable*100):100;
+  c.fillStyle='#6fd3a0';c.font='700 44px sans-serif';c.fillText(Math.round(st?soc:100)+'%',14,52);
+  c.font='600 20px sans-serif';c.fillStyle='#bfe9d3';c.fillText(st?'OUT '+fmt(calc.stW)+' W':'standby',14,84);
+  c.fillText(st?hrs(calc.run)+' left':'no load',14,112);
+  c.strokeStyle='#6fd3a0';c.lineWidth=3;c.strokeRect(196,20,46,26);c.fillRect(242,28,5,10);
+  c.fillRect(199,23,40*(st?soc:100)/100,20);ptex.needsUpdate=true}
+
+ const sync=()=>{const on=Object.fromEntries(S.dev.map(d=>[d.id,d.on&&shown(d)]));
+  devG.pc.visible=S.comp==='desktop';devG.lap.visible=S.comp==='laptop';nb.visible=S.comp==='desktop';
+  const set=(id,k)=>glows[id].mats&&glows[id].mats.forEach(m=>m.emissiveIntensity=on[id]?k:0);
+  set('pc',2);glows.pc.light.intensity=on.pc?.6:0;set('lap',.9);
+  set('kb',.35);set('spk',.8);set('phone',.6);set('router',2.5);
+  set('lamp',3);glows.lamp.light.intensity=on.lamp?2.2:0;
+  drawMon(on.mon);drawPS();
+  stripLed.emissiveIntensity=calc.W?1.5:0;psLedM.emissive.set(calc.stW?0xffb347:0x6fd3a0)};
+
+ // picking
+ const ray=new THREE.Raycaster(),mv=new THREE.Vector2(),tip=$('tip');let down=null;
+ const pick=e=>{const r=R.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const seen=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true};const h=ray.intersectObjects(clickables,false).find(x=>seen(x.object));return h&&h.object.userData};
+ R.domElement.addEventListener('pointermove',e=>{const u=pick(e);const r=R.domElement.getBoundingClientRect();
+  if(u&&(u.dev||u.ps)){R.domElement.style.cursor='pointer';const d=S.dev.find(x=>x.id===u.dev);
+   const allSt=vis().every(x=>x.src==='station');
+   tip.textContent=d?`${d.name} · ${d.w} W · ${d.on?'on':'off'} · ${d.src==='station'?'station':'wall'}`:`Power station · ${fmt(S.cap)} Wh · click to put everything on ${allSt?'the wall':'the battery'}`;
+   tip.style.left=(e.clientX-r.left)+'px';tip.style.top=(e.clientY-r.top)+'px';tip.hidden=false}
+  else{R.domElement.style.cursor='grab';tip.hidden=true}});
+ R.domElement.addEventListener('pointerleave',()=>tip.hidden=true);
+ R.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+ R.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const u=pick(e);if(!u)return;
+  if(u.dev){const d=S.dev.find(x=>x.id===u.dev);d.on=!d.on}else if(u.ps){const to=vis().every(x=>x.src==='station')?'wall':'station';vis().forEach(x=>x.src=to)}
+  syncInputs();update()});
+
+ const resize=()=>{const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);R.domElement.style.width=w+'px';R.domElement.style.height=h+'px';cam.aspect=w/h;
+  cam.fov=w<500?50:36;cam.updateProjectionMatrix()};
+ const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const clock=new THREE.Clock();
+ (function loop(){requestAnimationFrame(loop);const t=clock.getElapsedTime();
+  ctl.update();
+  if(!reduce&&S.dev[0].on)glows.pc.fans.forEach(f=>f.rotation.y+=.3);
+  const flow=(ds,path,w)=>{const show=w>0&&!reduce;ds.forEach((d,i)=>{d.visible=show;if(show){const u=((t*.25*(.5+Math.min(w,400)/400))+i/ds.length)%1;d.position.copy(path.getPointAt(u))}})};
+  flow(dotsSt,cStrip,calc.stW);flow(dotsW,cDirect,calc.gW);
+  R.render(sc,cam)})();
+ scene3d={sync};
+ $('hint').textContent='Click a device or the power station to switch it · drag to look around';
+}
+syncInputs();update();
+try{build()}catch(e){$('hint').textContent='3D view could not load; the calculator still works.'}
+update();
+}
+</script>
+
+</body>
+</html>
