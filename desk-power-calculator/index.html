@@ -16,7 +16,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
 main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);min-height:100%}
-#stage{position:relative;min-height:420px}
+#stage{position:sticky;top:0;height:100vh;height:100dvh;min-height:420px;align-self:start}
 #stage canvas{display:block;width:100%;height:100%;touch-action:none}
 #hint{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:14px;background:color-mix(in srgb,var(--card) 85%,transparent);padding:6px 12px;border-radius:99px;font-size:13px;color:var(--mute);pointer-events:none}
 #tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 10px;border-radius:8px;transform:translate(-50%,-140%);white-space:nowrap}
@@ -52,7 +52,7 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
 .srcb{margin-top:4px;font:700 13px "Nunito Sans",sans-serif;min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--mute);cursor:pointer}
 .srcb[data-s=station]{background:color-mix(in srgb,var(--green) 16%,var(--field));border-color:var(--green);color:var(--green)}
 .note{font-size:13px;color:var(--mute);margin-top:14px}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{height:52vh;min-height:340px}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{position:relative;height:52vh;min-height:340px}aside{border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:420px){.row{grid-template-columns:44px minmax(0,1fr) 68px 60px;gap:6px}}
 @media(prefers-reduced-motion:reduce){.sw,.sw::after,.bar i{transition:none}}
 </style>
@@ -93,8 +93,8 @@ input[type=number],select{width:100%;font:16px "Nunito Sans",sans-serif;padding:
       <div><label for="cap">Battery capacity</label>
         <select id="cap"><option value="256">256 Wh</option><option value="512">512 Wh</option><option value="1024" selected>1,024 Wh</option><option value="2048">2,048 Wh</option><option value="3600">3,600 Wh</option></select></div>
       <div><label for="eff">Inverter efficiency %</label><input id="eff" type="number" min="50" max="100" value="85"></div>
-      <div><label for="rate">Price per kWh</label><input id="rate" type="number" min="0" step="0.01" value="0.15"></div>
-      <div><label for="cur">Currency symbol</label><input id="cur" type="text" value="$" maxlength="4" style="width:100%;font:16px 'Nunito Sans';padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px"></div>
+      <div><label for="rate">Price per kWh</label><input id="rate" type="number" min="0" step="0.5" value="14"></div>
+      <div><label for="cur">Currency symbol</label><input id="cur" type="text" value="P" maxlength="4" style="width:100%;font:16px 'Nunito Sans';padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);min-height:44px"></div>
     </div>
     <div class="bar"><i id="socBar" style="width:100%"></i></div>
     <div class="note" id="socTxt"></div>
@@ -116,9 +116,9 @@ const DEF=[
  {id:'router',name:'Wi-Fi router',note:'always on',w:10,h:24,on:true,src:'station'},
  {id:'kb',name:'Keyboard & mouse',note:'RGB, USB',w:4,h:6,on:true,src:'station'}
 ];
-let S={dev:DEF.map(d=>({...d})),comp:'desktop',cap:1024,eff:85,rate:0.15,cur:'$'};
-try{const s=JSON.parse(localStorage.getItem('deskpower2')||'null');if(s&&s.dev&&s.dev.length===DEF.length)S={...S,...s};}catch(e){}
-const save=()=>{try{localStorage.setItem('deskpower2',JSON.stringify(S))}catch(e){}};
+let S={dev:DEF.map(d=>({...d})),comp:'desktop',cap:1024,eff:85,rate:14,cur:'P'};
+try{const s=JSON.parse(localStorage.getItem('deskpower3')||'null');if(s&&s.dev&&s.dev.length===DEF.length)S={...S,...s};}catch(e){}
+const save=()=>{try{localStorage.setItem('deskpower3',JSON.stringify(S))}catch(e){}};
 const shown=d=>d.id==='pc'?S.comp==='desktop':d.id==='lap'?S.comp==='laptop':true;
 const vis=()=>S.dev.filter(shown);
 const $=id=>document.getElementById(id);
@@ -187,9 +187,12 @@ function build(){
  stage.prepend(R.domElement);
  const sc=new THREE.Scene();
  const cam=new THREE.PerspectiveCamera(40,1,0.05,50);
- cam.position.set(2.5,1.55,3.5);
  const ctl=new THREE.OrbitControls(cam,R.domElement);
- ctl.target.set(0.25,0.5,-0.15);ctl.enableDamping=true;ctl.minDistance=1.4;ctl.maxDistance=5;ctl.maxPolarAngle=1.5;ctl.minAzimuthAngle=-0.9;ctl.maxAzimuthAngle=1.2;ctl.enablePan=false;
+ const VIEWS={desktop:{p:[1.25,.5,1.85],t:[-.45,.3,-.2]},laptop:{p:[2.5,1.55,3.5],t:[.25,.5,-.15]}};
+ let goal=null,lastComp=null;
+ const go=(k,now)=>{const v=VIEWS[k];goal={p:new THREE.Vector3(...v.p),t:new THREE.Vector3(...v.t)};if(now){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null}};
+ go(S.comp,true);ctl.addEventListener('start',()=>goal=null);
+ ctl.enableDamping=true;ctl.minDistance=1.4;ctl.maxDistance=5;ctl.maxPolarAngle=1.5;ctl.minAzimuthAngle=-0.9;ctl.maxAzimuthAngle=1.2;ctl.enablePan=false;
 
  const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.75,...o});
  const box=(w,h,d,m,x,y,z,p=sc)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;p.add(b);return b};
@@ -381,6 +384,7 @@ function build(){
   c.fillRect(199,23,40*(st?soc:100)/100,20);ptex.needsUpdate=true}
 
  const sync=()=>{const on=Object.fromEntries(S.dev.map(d=>[d.id,d.on&&shown(d)]));
+  if(lastComp&&lastComp!==S.comp)go(S.comp,matchMedia('(prefers-reduced-motion: reduce)').matches);lastComp=S.comp;
   devG.pc.visible=S.comp==='desktop';devG.lap.visible=S.comp==='laptop';nb.visible=S.comp==='desktop';
   const set=(id,k)=>glows[id].mats&&glows[id].mats.forEach(m=>m.emissiveIntensity=on[id]?k:0);
   set('pc',2);glows.pc.light.intensity=on.pc?.6:0;set('lap',.9);
@@ -411,6 +415,7 @@ function build(){
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const clock=new THREE.Clock();
  (function loop(){requestAnimationFrame(loop);const t=clock.getElapsedTime();
+  if(goal){cam.position.lerp(goal.p,.08);ctl.target.lerp(goal.t,.08);if(cam.position.distanceTo(goal.p)<.005)goal=null}
   ctl.update();
   if(!reduce&&S.dev[0].on)glows.pc.fans.forEach(f=>f.rotation.y+=.3);
   const flow=(ds,path,w)=>{const show=w>0&&!reduce;ds.forEach((d,i)=>{d.visible=show;if(show){const u=((t*.25*(.5+Math.min(w,400)/400))+i/ds.length)%1;d.position.copy(path.getPointAt(u))}})};
